@@ -1,0 +1,15 @@
+[package]
+name = "core"
+description = "Task Mascot domain logic: tasks, stats, mood and speech. No Tauri dependency."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# A library literally named `core` would shadow Rust's built-in `core` crate,
+# so the package is `core` (for `cargo test -p core`) and the lib is `mascot_core`.
+name = "mascot_core"
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
