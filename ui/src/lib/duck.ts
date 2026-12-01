@@ -1,25 +1,61 @@
-// Pixel-art duck sprites. Each layer is a grid of palette keys, merged into
-// horizontal runs so the SVG stays small. Only Mascot.svelte uses this.
+// Pixel-art duck sprites, side view, facing left (the page mirrors them to face
+// right). Each layer is a grid of palette keys merged into horizontal runs.
+// Only Mascot.svelte uses this.
 import type { Mood } from './api';
 
-export const W = 22;
-export const H = 23;
+export const W = 24;
+export const H = 21;
 
 export const PALETTE: Record<string, string> = {
   o: '#3a2a22', // outline
   y: '#ffd23f', // body
   l: '#fff3a3', // highlight
-  s: '#f0a93b', // shade / wing
-  b: '#ff8a1f', // beak / feet
-  d: '#c8590a', // beak shade
-  e: '#2b1d16', // eyes, brows
+  s: '#f0a93b', // wing
+  S: '#c97f16', // wing edge
+  b: '#ff8a1f', // beak
+  B: '#c8590a', // lower beak
+  f: '#ff7a1a', // legs and feet
+  e: '#2b1d16', // eye, brows
   w: '#ffffff',
   p: '#ff8fa3', // blush
-  t: '#6cc5ff', // tears / sweat
+  t: '#6cc5ff', // tears, sweat
   m: '#7a2e2e', // open mouth
   k: '#fff7c2', // sparkle
   z: '#b9bdff', // sleep z's: mid-tone, readable on light and dark desktops
 };
+
+// Body, head and beak. Rows 18-20 (legs) are separate layers.
+const BODY = [
+  '........oooooo..........',
+  '.......oyyyyyyo.........',
+  '......oyllyyyyyo........',
+  '......oylyyyyyyo........',
+  '......oyyewyyyyo........',
+  '..oooooyyeeyyyyo........',
+  '.obbbbbbyyyyyyyo........',
+  '.oBBBBBoyyyyyyyo.....oo.',
+  '..oooooyyyyyyyyo...oyyo.',
+  '......oyyyyyyyyooooyyyo.',
+  '.....oyyyyyyyyyyyyyyyyo.',
+  '....oyyyyyyySSSSSSSSyyo.',
+  '....oylyyyySssssssssSyo.',
+  '....oyyyyyySssssssssSyo.',
+  '....oyyyyyySsssssssSyyo.',
+  '.....oyyyyyySSSSSSssso..',
+  '......ossssssssssssso...',
+  '.......ooooooooooooo....',
+];
+
+const LEGS_A = [
+  '..........f...f.........',
+  '........fff.fff.........',
+  '........ooo.ooo.........',
+];
+const LEGS_B = [
+  '.........f.....f........',
+  '.......fff...fff........',
+  '.......ooo...ooo........',
+];
 
 export interface Run {
   x: number;
@@ -42,13 +78,6 @@ function stamp(g: Grid, x: number, y: number, rows: string[]): Grid {
   return g;
 }
 
-/** Stamps `rows` on the left and its mirror image on the right half. */
-function pair(g: Grid, x: number, y: number, rows: string[]): Grid {
-  stamp(g, x, y, rows);
-  const width = Math.max(...rows.map((r) => r.length));
-  return stamp(g, W - x - width, y, rows.map((r) => [...r.padEnd(width, '.')].reverse().join('')));
-}
-
 function runs(g: Grid): Run[] {
   const out: Run[] = [];
   g.forEach((row, y) => {
@@ -68,87 +97,58 @@ function runs(g: Grid): Run[] {
   return out;
 }
 
-/** Round body with outline, shading, wings, a tuft and feet. */
-function body(): Grid {
-  const g = blank();
-  const cx = 11, cy = 11.6, rx = 9.6, ry = 8.9;
-  const d = (x: number, y: number) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2;
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && d(x, y) <= 1;
+const layer = (x: number, y: number, rows: string[]) => runs(stamp(blank(), x, y, rows));
 
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      if (inside(x, y)) {
-        const dist = d(x, y);
-        const lower = y + 0.5 > cy + 2;
-        g[y][x] = dist > 0.68 && lower ? 's' : 'y';
-        if (dist > 0.45 && dist < 0.8 && x + 0.5 < cx - 3 && y + 0.5 < cy - 3) g[y][x] = 'l';
-      } else if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) {
-        g[y][x] = 'o';
-      }
-    }
-  }
-  stamp(g, 9, 0, ['..oo', '.oyo', 'oyo.']); // tuft
-  pair(g, 2, 13, ['.s', 's.', 's.']); // wings
-  pair(g, 6, 20, ['obbbo', 'ooooo']); // feet
-  return g;
-}
+/** The body with the folded wing painted over in body colour (for flapping). */
+const wingless = BODY.map((row, y) => (y >= 11 && y <= 15 ? row.replace(/[sS]/g, 'y') : row));
 
-const eyes = {
-  dot: ['ew', 'ee', 'ee'],
-  closedHappy: ['.e.', 'e.e'],
-  wide: ['.o.', 'owo', 'oeo', '.o.'],
-  shut: ['eee'],
+// Covers the eye area with plain head colour before a different eye is drawn.
+const CLEAR_EYE = ['yyy', 'yyy', 'yyy'];
+
+const faces: Record<Mood, [number, number, string[]][]> = {
+  happy: [[11, 6, ['pp']]],
+  proud: [
+    [8, 3, CLEAR_EYE],
+    [8, 4, ['.e.', 'e.e']],
+    [11, 6, ['pp']],
+    [18, 0, ['.k.', 'kwk', '.k.']],
+  ],
+  alert: [
+    [8, 3, CLEAR_EYE],
+    [9, 3, ['ww', 'we', 'ee']],
+    [17, 0, ['.t', 'tt', 'tt']],
+  ],
+  worried: [
+    [8, 2, ['ee.', '..e']],
+    [17, 1, ['.t', 'tt', 'tt']],
+  ],
+  desperate: [
+    [8, 3, CLEAR_EYE],
+    [8, 1, ['ee.', '..e']],
+    [9, 3, ['ww', 'we', 'ee']],
+    [10, 6, ['t', 't']],
+  ],
+  sleeping: [
+    [8, 3, CLEAR_EYE],
+    [8, 5, ['eee']],
+  ],
 };
-
-function face(mood: Mood): Grid {
-  const g = blank();
-  switch (mood) {
-    case 'happy':
-      pair(g, 6, 9, eyes.dot);
-      pair(g, 3, 12, ['pp']);
-      break;
-    case 'proud':
-      pair(g, 5, 9, eyes.closedHappy);
-      pair(g, 3, 12, ['pp']);
-      stamp(g, 18, 1, ['.k.', 'kwk', '.k.']);
-      break;
-    case 'alert':
-      pair(g, 5, 8, eyes.wide);
-      stamp(g, 19, 3, ['.t', 'tt', 'tt']);
-      break;
-    case 'worried':
-      pair(g, 5, 6, ['..e', 'ee.']);
-      pair(g, 6, 9, eyes.dot);
-      stamp(g, 19, 4, ['.t', 'tt', 'tt']);
-      break;
-    case 'desperate':
-      pair(g, 4, 6, ['...e', 'eee.']);
-      pair(g, 5, 8, eyes.wide);
-      pair(g, 6, 12, ['t', 't', '.', 't']);
-      break;
-    case 'sleeping':
-      pair(g, 5, 10, eyes.shut);
-      break;
-  }
-  return g;
-}
-
-const beak = {
-  closed: ['obbbbo', 'oddddo', '.oooo.'],
-  open: ['obbbbo', 'ommmmo', 'obbbbo', '.oooo.'],
-};
-
-const z = ['zzzz', '..z.', '.z..', 'zzzz'];
 
 export const sprite = {
-  body: runs(body()),
+  body: runs(stamp(blank(), 0, 0, BODY)),
+  bodyWingless: runs(stamp(blank(), 0, 0, wingless)),
+  legs: [runs(stamp(blank(), 0, 18, LEGS_A)), runs(stamp(blank(), 0, 18, LEGS_B))],
   face: Object.fromEntries(
-    (['happy', 'proud', 'alert', 'worried', 'desperate', 'sleeping'] as Mood[]).map((m) => [m, runs(face(m))]),
+    Object.entries(faces).map(([mood, stamps]) => {
+      const g = blank();
+      for (const [x, y, rows] of stamps) stamp(g, x, y, rows);
+      return [mood, runs(g)];
+    }),
   ) as Record<Mood, Run[]>,
-  beakClosed: runs(stamp(blank(), 8, 12, beak.closed)),
-  beakOpen: runs(stamp(blank(), 8, 12, beak.open)),
-  z: runs(stamp(blank(), 0, 0, z)),
+  /** Closed eye, used when the duck plops down or dozes off. */
+  eyeShut: runs(stamp(stamp(blank(), 8, 3, CLEAR_EYE), 8, 5, ['eee'])),
+  beakOpen: layer(1, 7, ['ommmmmo', 'oBBBBB', '.ooooo']),
+  /** Wing raised above the back, for the flap animation. */
+  wingUp: layer(15, 3, ['...oo.', '..osso', '.ossso', 'osssso', 'oSssSo', 'oSSSSo']),
+  z: layer(0, 0, ['zzzz', '..z.', '.z..', 'zzzz']),
 };
-
-/** Moods whose resting beak is open. */
-export const openBeak: Mood[] = ['proud', 'desperate'];

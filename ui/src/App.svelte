@@ -5,17 +5,24 @@
   import AddTask from './components/AddTask.svelte';
   import TaskList from './components/TaskList.svelte';
   import * as api from './lib/api';
+  import { createWanderer, type Pose, type Wanderer } from './lib/wander';
 
   let tasks = $state<api.Task[]>([]);
   let mascot = $state<api.MascotState | null>(null);
   let expanded = $state(false);
+  let hovered = $state(false);
   let speaking = $state(false);
+  let pose = $state<Pose>({ action: 'idle', facing: 'left', frame: 0 });
   let now = $state(Date.now());
   let error = $state<string | null>(null);
   let speakTimer: ReturnType<typeof setTimeout> | undefined;
+  let wanderer: Wanderer | undefined;
 
+  const mood = $derived(mascot?.mood ?? 'happy');
   const pending = $derived(mascot?.stats.pending ?? 0);
   const overdue = $derived(mascot?.stats.overdue ?? 0);
+  // The duck's head is left of centre when facing left, right of it otherwise.
+  const tailOffset = $derived(pose.facing === 'left' ? -8 : 8);
 
   async function refresh() {
     try {
@@ -62,11 +69,37 @@
     if (event.key === 'Escape' && expanded) toggleTasks();
   }
 
+  // The duck stands still while you're pointing at it or using the task panel.
+  // Read the flags before the optional call: `wanderer?.setPaused(...)` skips
+  // its argument while `wanderer` is undefined, and the effect would then never
+  // subscribe to them.
+  $effect(() => {
+    const paused = expanded || hovered;
+    wanderer?.setPaused(paused);
+  });
+
   onMount(() => {
     refresh();
     const unlisten = api.onTasksChanged(refresh);
     const clock = setInterval(() => (now = Date.now()), 30_000);
+
+    api
+      .getStage()
+      .then((stage) => {
+        wanderer = createWanderer({
+          move: api.moveWidget,
+          onPose: (p) => (pose = p),
+          mood: () => mood,
+          range: { min: 0, max: Math.max(0, stage.width - stage.widget_width) },
+          x: stage.x,
+        });
+        wanderer.setPaused(expanded || hovered);
+        wanderer.start();
+      })
+      .catch((e) => (error = String(e)));
+
     return () => {
+      wanderer?.stop();
       unlisten.then((off) => off());
       clearInterval(clock);
     };
@@ -75,7 +108,12 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="app">
+<div
+  class="app"
+  role="presentation"
+  onmouseenter={() => (hovered = true)}
+  onmouseleave={() => (hovered = false)}
+>
   {#if expanded}
     <section class="panel">
       <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
@@ -89,34 +127,29 @@
     </section>
   {/if}
 
+  <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
+    <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
+      {expanded ? 'Hide' : 'Tasks'}
+      <span class="count">{pending}</span>
+      {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
+    </button>
+  </SpeechBubble>
 
-  <section class="hero">
-    <Mascot mood={mascot?.mood ?? 'happy'} {speaking} />
-    <SpeechBubble
-      text={mascot?.speech ?? '…'}
-      mood={mascot?.mood ?? 'happy'}
-      onClose={() => run(api.closeWidget)}
-    >
-      <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
-        {expanded ? 'Hide' : 'Tasks'}
-        <span class="count">{pending}</span>
-        {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
-      </button>
-    </SpeechBubble>
-  </section>
+  <div class="duck-spot">
+    <Mascot {mood} {speaking} action={pose.action} facing={pose.facing} frame={pose.frame} onPoke={() => wanderer?.poke()} />
+  </div>
 </div>
 
 <style>
-  /* Anchored to the taskbar: everything stacks up from the bottom. */
+  /* Anchored to the taskbar: everything stacks up from the duck's feet. */
   .app {
     height: 100vh;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    gap: 14px;
-    padding: 8px 10px 0;
+    gap: 12px;
+    padding: 6px 8px 0;
   }
-  /* Cards stack up from the duck; a short list leaves the gap at the top. */
   .panel {
     flex: 1;
     min-height: 0;
@@ -125,11 +158,11 @@
     justify-content: flex-end;
     gap: 14px;
   }
-  .hero {
+  .duck-spot {
     flex-shrink: 0;
     display: flex;
-    align-items: flex-end;
-    gap: 4px;
+    justify-content: center;
+    margin-top: -6px;
   }
   .error {
     margin: 0 3px;
@@ -141,9 +174,9 @@
 
   .tasks-btn {
     display: inline-flex;
-    white-space: nowrap;
     align-items: center;
     gap: 5px;
+    white-space: nowrap;
     padding: 2px 6px 2px 8px;
     border: 0;
     font: inherit;

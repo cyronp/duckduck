@@ -21,6 +21,8 @@ fn main() {
             commands::get_mascot_state,
             commands::set_expanded,
             commands::close_widget,
+            commands::get_stage,
+            commands::move_widget,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;

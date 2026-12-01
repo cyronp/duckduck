@@ -1,9 +1,10 @@
 # Task Mascot
 
-A Windows desktop widget: a pixel-art duck that sits on top of the taskbar
-and keeps an eye on your tasks. It tells you what's coming up or overdue, and
-its mood follows the state of your list. Press **Tasks** and your tasks open on
-floating cards above it.
+A Windows desktop widget: a little yellow pixel-art duck that wanders along
+the top of your taskbar and keeps an eye on your tasks. A chatbox follows it
+around with what it has to say about what's coming up or overdue, and its mood
+follows the state of your list. Press **Tasks** and your tasks open on floating
+cards above it.
 
 This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
 
@@ -26,12 +27,17 @@ npm run build        # release build + installers (tauri build)
 `cargo tauri dev` also works if you install the CLI with `cargo install tauri-cli --version "^2"`.
 The npm script uses the same CLI from `node_modules`, which skips that compile step.
 
-On launch the duck appears in the bottom-right corner, right on the taskbar,
-and stays there (always on top). It starts compact: just the duck and its
-speech bubble.
+On launch the duck drops in at the bottom-right corner, standing on the
+taskbar, and stays on top of other windows. It wanders around on its own:
+walking along the taskbar, sitting, plopping down for a rest, quacking and
+hopping, flapping its wings, looking around. The chatbox above it follows
+wherever it goes.
 
-- **Tasks** (in the bubble) expands the widget upward to show the new-task form
-  and the list. **Hide** or `Esc` collapses it again.
+- **Point at the duck** and it stops to listen. **Click it** and it quacks.
+
+- **Tasks** (in the chatbox) expands the widget upward to show the new-task
+  form and the list. The duck stays put while it's open. **Hide** or `Esc`
+  collapses it again.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
@@ -51,14 +57,15 @@ crates/core/      domain logic, no Tauri dependency (package `core`, lib `mascot
 src-tauri/
   main.rs         builder, plugins, setup, keep-alive on last window close
   tray.rs         tray icon, Show/Quit menu, click → toggle widget, tooltip
-  window.rs       the widget: built at startup, anchored to the work area, compact/expanded
+  window.rs       the widget: built at startup, stands on the work area's bottom, walks, compact/expanded
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
-  commands.rs     task commands, get_mascot_state, set_expanded, close_widget
+  commands.rs     task commands, get_mascot_state, set_expanded, close_widget, get_stage, move_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
-  src/lib/duck.ts pixel duck sprites: palette, body generator, per-mood face stamps
-  src/components/ Mascot (renders the duck), SpeechBubble, AddTask, TaskList
+  src/lib/duck.ts pixel duck sprites: side-view body, legs, per-mood faces, poses
+  src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
+  src/components/ Mascot (renders the duck), SpeechBubble (the following chatbox), AddTask, TaskList
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,
@@ -69,16 +76,27 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
 
 - **An always-on widget instead of a popup (changes §5.6).** The handoff had
   the window open on a tray click and close when it lost focus. Now it opens at
-  startup without taking focus and stays open. It's always on top and anchored
-  so its bottom-right corner sits on the bottom-right of the primary monitor's
-  **work area** (`Monitor::work_area`), i.e. directly on a bottom taskbar, 8 px
-  from the right edge. It's 190 px tall when compact. **Tasks** calls
-  `set_expanded`, which grows it to 540 px upward. The UI resizes the window
-  before showing the panel and hides the panel before shrinking. The 60 s tick
-  re-applies the position, so the widget follows taskbar and resolution
-  changes. The close button destroys the window and the tray brings it back.
-  The positioner plugin and the blur/reopen-guard logic were removed because
-  nothing needs them now.
+  startup without taking focus and stays open. It's always on top and stands
+  on the bottom of the primary monitor's **work area** (`Monitor::work_area`),
+  i.e. directly on a bottom taskbar. The 60 s tick re-applies the position, so
+  the widget follows taskbar and resolution changes. The close button destroys
+  the window and the tray brings it back where the duck last was. The
+  positioner plugin and the blur/reopen-guard logic were removed because nothing
+  needs them now.
+- **The duck walks by moving the whole window.** A full-width transparent strip
+  above the taskbar would block clicks along the bottom of every app. So the
+  widget stays small (240×250 compact) and *it* walks. `wander.ts` picks the
+  actions and calls `move_widget(x)` once per step (5 px, one sprite pixel at 5×,
+  every 130 ms, or 60 ms when the duck is panicking). Rust clamps `x` to the
+  work area and keeps the window on the taskbar. That costs a few IPC calls a
+  second. The duck pauses while hovered (so the buttons stay put under the
+  cursor) and while the task panel is open. **Tasks** calls `set_expanded`,
+  which grows the window to 360×580 upward, centred on the duck.
+- **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
+  sit, plop down and flap more. Alert and worried ducks pace and look around.
+  Desperate ducks run and hop. Sleeping ducks doze with Z's. Movement uses
+  whole-pixel steps (`steps()` animations, 5 px window steps) to stay in the
+  pixel-art style.
 - **Cost of always-on:** WebView2 now runs whenever the duck is visible (see
   Baseline). Closing the widget with **x** drops back to the tray-only
   footprint.
@@ -113,14 +131,18 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   see-through gaps go to the widget, not to what's behind it. When the panel is
   open, the cards stack up from the duck so a short list leaves the empty space
   at the top.
-- **Pixel style.** The duck is a 22×23 sprite: the round body is generated, then
-  per-mood eyes, brows, tears, sweat, sparkle and Z's are stamped on as small
-  pixel grids (`ui/src/lib/duck.ts`). It's rendered as SVG rects with
-  `shape-rendering: crispEdges`, and it animates in whole-pixel `steps()`:
-  bobbing, hopping when alert, shaking when desperate, beak flapping while
-  talking. The cards use notched box-shadow outlines with hard drop shadows. The
-  font is Pixelify Sans (OFL), bundled through `@fontsource`, so nothing is
-  fetched at runtime.
+- **Pixel style.** The duck is an original 24×21 side-view sprite in the
+  chunky-outline style of classic pixel ducks, hand-drawn as character grids in
+  `ui/src/lib/duck.ts`. It has two walking leg frames, a raised-wing frame, an
+  open beak (quack/talk), a closed eye (blink, plop, sleep) and per-mood
+  overlays: blush, happy ^ eye, wide eyes, brows, sweat, tears, sparkle, Z's. It
+  faces right by mirroring. It's rendered as SVG rects with
+  `shape-rendering: crispEdges`. The cards use notched box-shadow outlines with
+  hard drop shadows. The font is Pixelify Sans (OFL), bundled through
+  `@fontsource`, so nothing is fetched at runtime.
+- **`Mascot` interface grew.** Besides `mood` and `speaking` it now takes
+  `action`, `facing` and `frame` from the wanderer. A future Rive version should
+  accept the same inputs.
 - **Reopening after close recreates the window** instead of hiding and
   showing it, so a closed widget costs no WebView2 memory. Debug builds log
   `duck widget ready in N ms`. It was 439 ms at startup under `tauri dev`. A
@@ -138,11 +160,11 @@ Release build (`tauri build --no-bundle`) on Windows 11, measured with
 `Get-Process` 20 s after start. The "widget open" column adds up the app and
 all of its WebView2 child processes.
 
-| Metric | Widget open (default) | Widget closed (tray only) |
+| Metric | Widget open (default, duck wandering) | Widget closed (tray only) |
 |---|---|---|
 | Processes | 1 + 6 WebView2 | 1 |
-| Private bytes | ~152 MB total (app 5.5 MB) | 5.3 MB |
-| Working set | ~360 MB summed (shared pages counted more than once) | 28.3 MB |
+| Private bytes | ~164 MB total | 5.3 MB |
+| CPU | ~7% of one core (0.6% of 12 cores), 20 s average | idle |
 | Executable size | 4.6 MB | |
 
 Task Manager groups the WebView2 processes under the app. Its "Memory" column
@@ -154,13 +176,17 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
   and local midnight, every mood and the priority order, hysteresis, speech, and
   the repo including persistence across reopen).
 - `crates/core` has no `tauri` dependency.
-- On start-up the widget appears without taking focus, at the bottom-right of
-  the work area (1920×1032 work area → window bottom at y = 1032, 8 px from the
-  right edge), and the app creates `tasks.db`.
-- **Tasks** grows the window upward from 190 to 540 px with the bottom edge
-  fixed on the taskbar. **Hide** shrinks it back. **x** destroys the window and
-  the process keeps running. These were pressed through UI Automation, without
-  mouse clicks.
+- On start-up the widget appears without taking focus at the bottom-right of
+  the work area (window bottom at y = 1032 = top of the taskbar), and the app
+  creates `tasks.db`.
+- The duck walks: sampling the window every 0.5 s showed it moving 5 px at a
+  time (~38 px/s) along the taskbar with its bottom fixed at y = 1032, idling in
+  between walks.
+- **Tasks** grows the window to 360×580 centred on the duck, and the duck stops
+  walking. **Hide** puts it back on the same spot, and it starts wandering
+  again. **x** destroys the window and the process keeps running. These were
+  pressed through UI Automation, without mouse clicks.
+- Every mood and pose of the sprite was rendered and checked side by side.
 - The transparent window renders over the desktop as intended.
 - A task inserted with a due time 10 min ahead was notified on the next tick:
   `show()` returned OK and `notified_at` was set, so it can't fire twice.
@@ -168,7 +194,8 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 
 ## Still to verify by hand
 
-- [ ] After **x**, a tray left-click (or **Show duck**) brings the widget back. Another tray click closes it.
+- [ ] Pointing at the duck stops it. Clicking it makes it quack and hop.
+- [ ] After **x**, a tray left-click (or **Show duck**) brings the duck back where it was. Another tray click closes it.
 - [ ] Typing in the new-task form works. The widget takes focus when you click into it.
 - [ ] A task due in 10 min turns the duck **Alert**, and one toast arrives within 60 s.
 - [ ] 3 past-due tasks turn it **Desperate**. Completing 2 → **Worried** (after the 30 s hold). Completing the last → **Happy**/**Proud**.
@@ -186,8 +213,9 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - **AI speech:** `LlmSpeech: SpeechGenerator`. The mood stays deterministic and
   the LLM only writes the line.
 - Click-through on the transparent gaps (toggle `set_ignore_cursor_events` from
-  hit-testing in the page), dragging the widget to another spot, multi-monitor
-  placement.
+  hit-testing in the page), picking the duck up and dropping it somewhere else,
+  walking across monitors, more animations (pecking, preening, swimming in a
+  puddle when it rains...).
 - Strict CSP, single-instance guard, autostart, updater (Tauri updater or
   Velopack), signed installer.
 - Editing tasks (title and due date), notes in the UI, recurring tasks.

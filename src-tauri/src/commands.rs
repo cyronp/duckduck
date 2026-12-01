@@ -84,3 +84,15 @@ pub fn set_expanded(app: AppHandle, expanded: bool) {
 pub fn close_widget(window: tauri::WebviewWindow) {
     window::close(&window);
 }
+
+/// Work-area width and the widget's current spot, so the page can plan walks.
+#[tauri::command]
+pub fn get_stage(app: AppHandle) -> CmdResult<window::Stage> {
+    window::stage(&app).ok_or_else(|| "the duck widget isn't open".to_string())
+}
+
+/// Walks the widget along the taskbar; returns the clamped x.
+#[tauri::command]
+pub fn move_widget(app: AppHandle, x: f64) -> f64 {
+    window::move_to(&app, x)
+}

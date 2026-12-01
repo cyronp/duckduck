@@ -52,3 +52,17 @@ export const setExpanded = (expanded: boolean) => invoke<void>('set_expanded', {
 
 /** Closes the widget; the app keeps running in the tray. */
 export const closeWidget = () => invoke<void>('close_widget');
+
+export interface Stage {
+  /** Width of the work area the duck can walk along, in logical px. */
+  width: number;
+  /** Width of the compact widget, in logical px. */
+  widget_width: number;
+  /** Current left edge of the compact widget within the work area. */
+  x: number;
+}
+
+export const getStage = () => invoke<Stage>('get_stage');
+
+/** Moves the compact widget along the taskbar; resolves with the clamped x. */
+export const moveWidget = (x: number) => invoke<number>('move_widget', { x });

@@ -1,108 +1,155 @@
 <!--
-  The mascot: a pixel-art duck. All of its art lives here and in lib/duck.ts so
-  a Rive animation can replace it later behind the same interface: `mood` and
-  `speaking`.
+  The mascot: a side-view pixel duck. All of its art lives here and in
+  lib/duck.ts. A Rive animation can replace it later behind the same interface:
+  `mood` and `speaking`, plus `action`/`facing`/`frame` from lib/wander.ts.
 -->
 <script lang="ts">
   import type { Mood } from '../lib/api';
-  import { H, W, openBeak, sprite } from '../lib/duck';
+  import type { Action, Facing } from '../lib/wander';
+  import { H, W, sprite, type Run } from '../lib/duck';
 
-  let { mood, speaking = false }: { mood: Mood; speaking?: boolean } = $props();
+  let {
+    mood,
+    speaking = false,
+    action = 'idle',
+    facing = 'left',
+    frame = 0,
+    onPoke,
+  }: {
+    mood: Mood;
+    speaking?: boolean;
+    action?: Action;
+    facing?: Facing;
+    frame?: number;
+    onPoke?: () => void;
+  } = $props();
 
-  const restingOpen = $derived(openBeak.includes(mood));
+  const grounded = $derived(action === 'sit' || action === 'flop' || action === 'sleep');
+  const eyesShut = $derived(action === 'flop' || action === 'sleep');
+  const wingUp = $derived(action === 'flap' && frame % 2 === 0);
+  // Sitting lowers the body onto the ground; walking bobs it every other step.
+  const bodyOffset = $derived(grounded ? 3 : action === 'walk' ? frame % 2 : 0);
+  const legs = $derived(action === 'walk' ? sprite.legs[frame % 2] : sprite.legs[0]);
 </script>
 
-<svg
-  class="duck {mood}"
-  viewBox="-2 -4 {W + 4} {H + 5}"
-  shape-rendering="crispEdges"
-  role="img"
-  aria-label="Duck looking {mood}"
->
-  <rect class="shadow" x="5" y={H - 0.5} width="12" height="1" />
+{#snippet pixels(runs: Run[])}
+  {#each runs as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
+{/snippet}
 
-  <g class="bob">
-    {#each sprite.body as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
-    {#each sprite.face[mood] as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
-
-    <g class="beak-closed" class:hidden={restingOpen && !speaking} class:flap-a={speaking}>
-      {#each sprite.beakClosed as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
+<button class="poke" onclick={onPoke} aria-label="Poke the duck">
+  <svg
+    class="duck {action} {mood}"
+    viewBox="-1 -4 {W + 2} {H + 6}"
+    shape-rendering="crispEdges"
+    role="img"
+    aria-label="Duck looking {mood}"
+  >
+    <!-- Dashed ground shadow. -->
+    <g class="shadow">
+      <rect x="3" y={H} width="2" height="1" />
+      <rect x="6" y={H} width="12" height="1" />
+      <rect x="19" y={H} width="2" height="1" />
     </g>
-    <g class="beak-open" class:hidden={!restingOpen && !speaking} class:flap-b={speaking}>
-      {#each sprite.beakOpen as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
-    </g>
-  </g>
 
-  {#if mood === 'sleeping'}
-    {#each [0, 1] as i}
-      <g transform="translate({17 + i * 3} {-2 - i * 3})">
-        <g class="z" style="--i: {i}">
-          {#each sprite.z as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
+    <g transform={facing === 'right' ? `translate(${W} 0) scale(-1 1)` : undefined}>
+      <g class="hopper">
+        {#if !grounded}
+          {@render pixels(legs)}
+        {/if}
+        <g class:plop={action === 'flop'} style="transform: translateY({bodyOffset}px)">
+          {@render pixels(action === 'flap' ? sprite.bodyWingless : sprite.body)}
+          {@render pixels(sprite.face[mood])}
+          {#if eyesShut}
+            {@render pixels(sprite.eyeShut)}
+          {:else if mood !== 'proud'}
+            <g class="blink">{@render pixels(sprite.eyeShut)}</g>
+          {/if}
+          {#if action === 'flap'}
+            <g style="transform: translateY({wingUp ? 0 : 5}px)">{@render pixels(sprite.wingUp)}</g>
+          {/if}
+          {#if action === 'hop'}
+            {@render pixels(sprite.beakOpen)}
+          {:else if speaking}
+            <g class="talk">{@render pixels(sprite.beakOpen)}</g>
+          {/if}
         </g>
       </g>
-    {/each}
-  {/if}
-</svg>
+      {#if action === 'sleep'}
+        {#each [0, 1] as i}
+          <g transform="translate({16 + i * 3} {-1 - i * 4})">
+            <g class="z" style="--i: {i}">{@render pixels(sprite.z)}</g>
+          </g>
+        {/each}
+      {/if}
+    </g>
+  </svg>
+</button>
 
 <style>
+  .poke {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
   .duck {
-    width: 156px;
+    display: block;
+    width: 130px;
     height: auto;
-    flex-shrink: 0;
     overflow: visible;
-    image-rendering: pixelated;
+    animation: drop-in 0.5s steps(5) both;
   }
   .shadow {
-    fill: rgba(30, 20, 15, 0.25);
-  }
-  .hidden {
-    display: none;
+    fill: rgba(30, 20, 15, 0.3);
   }
 
   /* Pixel-style motion: whole-pixel jumps via steps(). In SVG, px = one sprite pixel. */
-  .bob {
-    animation: bob 1.2s steps(1) infinite;
+  .hop .hopper {
+    animation: hop 0.35s steps(2) 2;
   }
-  .alert .bob {
-    animation: hop 0.6s steps(1) infinite;
+  .plop {
+    animation: plop 0.3s steps(3);
   }
-  .worried .bob {
-    animation: bob 0.8s steps(1) infinite;
+  .blink {
+    opacity: 0;
+    animation: blink 4.2s steps(1) infinite;
   }
-  .desperate .bob {
+  .desperate.idle .hopper {
     animation: shake 0.3s steps(1) infinite;
   }
-  .sleeping .bob {
-    animation: bob 2.4s steps(1) infinite;
+  .talk {
+    animation: talk 0.24s steps(1) infinite;
   }
-
-  /* Talking: alternate the closed and open beak. */
-  .flap-a {
-    animation: flap 0.24s steps(1) infinite;
-  }
-  .flap-b {
-    animation: flap 0.24s steps(1) infinite reverse;
-  }
-
   .z {
+    opacity: 0;
     animation: float 2.4s steps(4) infinite;
     animation-delay: calc(var(--i) * 1.2s);
-    opacity: 0;
   }
 
-  @keyframes bob {
-    0% { transform: translateY(0); }
-    50% { transform: translateY(1px); }
+  @keyframes drop-in {
+    0% { transform: translateY(-120px); }
+    80% { transform: translateY(0); }
+    90% { transform: translateY(4px); }
+    100% { transform: translateY(0); }
   }
   @keyframes hop {
-    0% { transform: translateY(0); }
-    50% { transform: translateY(-2px); }
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  @keyframes plop {
+    0% { transform: translateY(-3px); }
+    100% { transform: translateY(3px); }
+  }
+  @keyframes blink {
+    0% { opacity: 0; }
+    95% { opacity: 1; }
   }
   @keyframes shake {
     0% { transform: translateX(-1px); }
     50% { transform: translateX(1px); }
   }
-  @keyframes flap {
+  @keyframes talk {
     0% { opacity: 1; }
     50% { opacity: 0; }
   }
@@ -113,11 +160,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .bob, .z, .flap-a, .flap-b {
-      animation: none;
-    }
-    .flap-b {
-      display: none;
+    .duck, .hopper, .plop, .talk, .z, .blink {
+      animation: none !important;
     }
   }
 </style>

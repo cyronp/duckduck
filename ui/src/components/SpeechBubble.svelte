@@ -5,9 +5,17 @@
   let {
     text,
     mood,
+    tailOffset = 0,
     onClose,
     children,
-  }: { text: string; mood: Mood; onClose: () => void; children?: Snippet } = $props();
+  }: {
+    text: string;
+    mood: Mood;
+    /** Horizontal offset of the tail from the bubble's centre, in px (points at the duck's head). */
+    tailOffset?: number;
+    onClose: () => void;
+    children?: Snippet;
+  } = $props();
 
   const labels: Record<Mood, string> = {
     happy: 'chill',
@@ -20,11 +28,6 @@
 </script>
 
 <div class="bubble pixel-box" aria-live="polite">
-  <!-- Pixel tail pointing at the duck. -->
-  <svg class="tail" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true">
-    <path d="M5 0H4V1H3V2H2V3H1V4H0V5H5Z" fill="var(--ink)" />
-    <path d="M5 1H4V2H3V3H2V4H5Z" fill="var(--paper)" />
-  </svg>
   <button class="close" onclick={onClose} aria-label="Close the duck (it stays in the tray)" title="Close">x</button>
   {#key text}
     <p class="pop">{text}</p>
@@ -33,22 +36,33 @@
     <span class="tag {mood}">{labels[mood]}</span>
     {@render children?.()}
   </footer>
+  <!-- Pixel tail pointing down at the duck's head. -->
+  <svg
+    class="tail"
+    style="left: calc(50% + {tailOffset}px)"
+    viewBox="0 0 6 3"
+    shape-rendering="crispEdges"
+    aria-hidden="true"
+  >
+    <path d="M0 0H6V1H5V2H4V3H2V2H1V1H0Z" fill="var(--ink)" />
+    <path d="M1 0H5V1H4V2H2V1H1Z" fill="var(--paper)" />
+  </svg>
 </div>
 
 <style>
   .bubble {
     position: relative;
-    flex: 1;
-    min-width: 0;
-    margin: 0 3px 34px 6px;
-    padding: 8px 10px 8px;
+    margin: 0 3px 14px;
+    padding: 7px 10px 8px;
   }
   .tail {
     position: absolute;
-    left: -15px;
-    bottom: 6px;
-    width: 15px;
-    height: 15px;
+    /* Top row sits over the bubble's 3px bottom border so the two merge. */
+    bottom: -9px;
+    width: 18px;
+    height: 9px;
+    transform: translateX(-50%);
+    transition: left 0.15s steps(2);
   }
   .close {
     position: absolute;
@@ -71,10 +85,15 @@
     color: var(--paper);
   }
   p {
-    margin: 0 14px 8px 0;
-    font-size: 14px;
+    margin: 0 14px 7px 0;
+    font-size: 13.5px;
     line-height: 1.3;
     user-select: text;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   footer {
     display: flex;
