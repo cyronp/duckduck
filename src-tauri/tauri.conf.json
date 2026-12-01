@@ -10,10 +10,10 @@
     "frontendDist": "../ui/dist"
   },
   "app": {
-    "windows": [
-      { "label": "mascot", "title": "Task Mascot", "width": 360, "height": 520 }
-    ],
-    "security": { "csp": null }
+    "windows": [],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
