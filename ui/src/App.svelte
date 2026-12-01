@@ -52,58 +52,41 @@
   });
 </script>
 
-<div class="app" data-mood={mascot?.mood ?? 'happy'}>
+<div class="app">
   <section class="hero">
     <Mascot mood={mascot?.mood ?? 'happy'} {speaking} />
-    <SpeechBubble text={mascot?.speech ?? '…'} />
+    <SpeechBubble text={mascot?.speech ?? '…'} mood={mascot?.mood ?? 'happy'} stats={mascot?.stats} />
   </section>
 
-  <section class="tasks">
-    <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
-    {#if error}<p class="error">{error}</p>{/if}
-    <TaskList
-      {tasks}
-      {now}
-      onToggle={(id) => run(() => api.toggleTask(id))}
-      onDelete={(id) => run(() => api.deleteTask(id))}
-    />
-  </section>
+  <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
+  {#if error}<p class="error pixel-box pop">{error}</p>{/if}
+  <TaskList
+    {tasks}
+    {now}
+    onToggle={(id) => run(() => api.toggleTask(id))}
+    onDelete={(id) => run(() => api.deleteTask(id))}
+  />
 </div>
 
 <style>
   .app {
-    --tint: #fff4d6;
     height: 100vh;
     display: flex;
     flex-direction: column;
+    gap: 14px;
+    padding: 6px 10px 0;
   }
-  .app[data-mood='proud'] { --tint: #e3f7e8; }
-  .app[data-mood='alert'] { --tint: #ffefd9; }
-  .app[data-mood='worried'] { --tint: #fde6e4; }
-  .app[data-mood='desperate'] { --tint: #fbd9da; }
-  .app[data-mood='sleeping'] { --tint: #e9e9fb; }
-
   .hero {
-    height: 45%;
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 12px 16px 10px;
-    background: var(--tint);
-    transition: background 0.5s;
-  }
-  .tasks {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    padding: 12px 12px 0;
+    align-items: flex-end;
+    gap: 4px;
+    min-height: 150px;
   }
   .error {
-    margin: 6px 4px 0;
-    color: #c0392b;
-    font-size: 12px;
+    margin: 0 3px;
+    padding: 6px 10px;
+    --paper: #ffe1dd;
+    color: #a3221a;
+    font-size: 13px;
   }
 </style>

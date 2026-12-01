@@ -12,8 +12,9 @@ use tauri_plugin_positioner::{Position, WindowExt};
 
 pub const LABEL: &str = "mascot";
 const SIZE: (f64, f64) = (360.0, 520.0);
-/// Matches the page background so the window doesn't flash white while loading.
-const BACKGROUND: Color = Color(0xfb, 0xf8, 0xf3, 0xff);
+/// Fully transparent: the page draws floating cards and the duck over the desktop.
+/// On Windows an alpha of 0 is what makes the WebView2 layer transparent.
+const BACKGROUND: Color = Color(0, 0, 0, 0);
 
 /// Clicking the tray icon while the window is open first blurs (and closes) the
 /// window, then delivers the click. Clicks this soon after a blur-close are
@@ -53,13 +54,16 @@ pub fn open(app: &AppHandle) {
 
 fn build(app: &AppHandle) -> tauri::Result<()> {
     let started = Instant::now();
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
         .title("Task Mascot")
         .inner_size(SIZE.0, SIZE.1)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)
         .decorations(false)
+        .transparent(true)
+        // An undecorated window with a shadow gets a 1px border and rounded corners.
+        .shadow(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .background_color(BACKGROUND)
@@ -71,8 +75,11 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
                     started.elapsed().as_millis()
                 );
             }
-        })
-        .build()?;
+        });
+    // Avoids a white flash before the webview paints a transparent window.
+    #[cfg(windows)]
+    let builder = builder.no_redirection_bitmap(true);
+    let window = builder.build()?;
 
     // `TrayCenter` sits above the icon (below it if there's no room) and the
     // constrained move keeps the window on screen.

@@ -1,10 +1,11 @@
 # Task Mascot
 
-A Windows system-tray app with a mascot that keeps an eye on your tasks. Click
-the tray icon and a small window pops up: the mascot tells you what's coming up
-or overdue, and its mood follows the state of your list.
+A Windows system-tray app with a pixel-art duck that keeps an eye on your
+tasks. Click the tray icon and the duck pops up over your desktop with your
+tasks on floating cards. It tells you what's coming up or overdue, and its mood
+follows the state of your list.
 
-This is the **MVP**: local tasks only, template speech, an SVG mascot.
+This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
 
 ## Run it
 
@@ -47,7 +48,8 @@ src-tauri/
   background.rs   60 s loop: toasts, tooltip, tasks-changed
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
-  src/components/ Mascot (all mascot art), SpeechBubble, AddTask, TaskList
+  src/lib/duck.ts pixel duck sprites: palette, body generator, per-mood face stamps
+  src/components/ Mascot (renders the duck), SpeechBubble, AddTask, TaskList
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,
@@ -89,8 +91,21 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   window is open closes the window on blur, and Windows then delivers the click.
   A 400 ms guard makes that click count as "close" instead of reopening the
   window.
-- **Window lifecycle: create/destroy, not hide/show.** The window opens with the
-  page's background colour to avoid a white flash. Debug builds log
+- **Transparent, floating window.** The window is undecorated, `transparent`,
+  has `shadow(false)` (otherwise Windows adds a 1px border and rounded corners)
+  and an alpha-0 background, which is what makes the WebView2 layer transparent.
+  `no_redirection_bitmap` avoids a white flash. Only the duck and the pixel cards
+  are drawn. The window is still a rectangle for input, so clicks on the
+  see-through gaps go to the app, not to what's behind it.
+- **Pixel style.** The duck is a 22×23 sprite: the round body is generated, then
+  per-mood eyes, brows, tears, sweat, sparkle and Z's are stamped on as small
+  pixel grids (`ui/src/lib/duck.ts`). It's rendered as SVG rects with
+  `shape-rendering: crispEdges`, and it animates in whole-pixel `steps()`:
+  bobbing, hopping when alert, shaking when desperate, beak flapping while
+  talking. The cards use notched box-shadow outlines with hard drop shadows. The
+  font is Pixelify Sans (OFL), bundled through `@fontsource`, so nothing is
+  fetched at runtime.
+- **Window lifecycle: create/destroy, not hide/show.** Debug builds log
   `mascot window ready in N ms` on every open. The time from tray click to a
   loaded page **has not been measured yet** (see "Still to verify"). If it is
   above ~400 ms, switch to hide/show and record that here.
@@ -122,11 +137,14 @@ two numbers. Re-check it there and update this table.
   and local midnight, every mood and the priority order, hysteresis, speech, and
   the repo including persistence across reopen).
 - `crates/core` has no `tauri` dependency.
-- Start-up shows no window (no visible top-level windows for the process) and
-  creates `tasks.db`.
+- Start-up creates no mascot window. Enumerating the process's windows shows
+  only the tray's hidden window and Tao's 16×16 event target. It also creates
+  `tasks.db`.
+- The transparent window renders over the desktop as intended (checked with a
+  temporary local build that opened the window at launch).
 - A task inserted with a due time 10 min ahead was notified on the next tick:
   `show()` returned OK and `notified_at` was set, so it can't fire twice.
-- All six moods render (checked in a browser with a mocked Tauri bridge).
+- All six duck moods render (checked in a browser with a mocked Tauri bridge).
 
 ## Still to verify by hand
 

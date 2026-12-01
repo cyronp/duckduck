@@ -1,8 +1,50 @@
 :root {
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  font-size: 14px;
-  color: #2d2a32;
-  background: #fbf8f3;
+  --px: 3px; /* one "pixel" of UI chrome */
+  --ink: #3a2a22;
+  --paper: #fffaf0;
+  --paper-2: #f6ecd9;
+  --muted: #8a7a6c;
+  --accent: #ffd23f;
+  font-family: 'Pixelify Sans', 'Segoe UI', system-ui, sans-serif;
+  font-size: 15px;
+  color: var(--ink);
+  color-scheme: light;
+  -webkit-font-smoothing: none;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; }
+/* The window is transparent: only the floating pieces are visible. */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+input { user-select: text; }
+
+/*
+ * A floating pixel card: a 1-"pixel" outline with notched corners (four
+ * offset box-shadows) and a hard drop shadow below it.
+ */
+.pixel-box {
+  background: var(--paper);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--ink),
+    0 var(--px) 0 0 var(--ink),
+    calc(-1 * var(--px)) 0 0 0 var(--ink),
+    var(--px) 0 0 0 var(--ink),
+    0 calc(3 * var(--px)) 0 0 rgba(30, 20, 15, 0.28);
+}
+
+/* Cards pop in with a few hard steps instead of a smooth ease. */
+@keyframes pop-in {
+  from { transform: translateY(9px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.pop {
+  animation: pop-in 0.24s steps(3) both;
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: var(--ink); }
+::-webkit-scrollbar-track { background: transparent; }

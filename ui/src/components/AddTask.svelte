@@ -19,7 +19,7 @@
   }
 </script>
 
-<form onsubmit={submit}>
+<form class="pixel-box pop" onsubmit={submit}>
   <input class="title" placeholder="New task…" bind:value={title} maxlength="200" aria-label="Task title" />
   <div class="row">
     <input type="datetime-local" bind:value={due} aria-label="Due date (optional)" />
@@ -31,42 +31,56 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
+    margin: 0 3px;
+    padding: 9px;
   }
   .row {
     display: flex;
-    gap: 6px;
+    gap: 8px;
   }
   input {
     min-width: 0;
     font: inherit;
-    padding: 7px 10px;
-    border: 1px solid #e4ddd2;
-    border-radius: 9px;
+    font-size: 14px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 0;
     background: #fff;
     color: inherit;
     outline: none;
+    box-shadow: inset 0 0 0 2px var(--paper-2);
   }
   input:focus {
-    border-color: #f0b429;
-    box-shadow: 0 0 0 3px rgba(240, 180, 41, 0.2);
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  input::placeholder {
+    color: var(--muted);
   }
   input[type='datetime-local'] {
     flex: 1;
-    color: #6b6259;
+    color: var(--muted);
   }
   button {
     font: inherit;
     font-weight: 600;
-    padding: 0 16px;
+    padding: 0 14px;
     border: 0;
-    border-radius: 9px;
-    background: #3a2f2a;
-    color: #fff;
+    border-radius: 0;
+    background: var(--accent);
+    color: var(--ink);
     cursor: pointer;
+    box-shadow:
+      inset -3px -3px 0 0 #e0a800,
+      0 0 0 2px var(--ink);
+  }
+  button:active:not(:disabled) {
+    box-shadow:
+      inset 3px 3px 0 0 #e0a800,
+      0 0 0 2px var(--ink);
   }
   button:disabled {
-    opacity: 0.35;
+    opacity: 0.4;
     cursor: default;
   }
 </style>
