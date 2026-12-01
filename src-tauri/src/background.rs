@@ -1,6 +1,5 @@
-//! The 60 s loop that runs while the app sits in the tray: "due soon"
-//! notifications, tray tooltip and a `tasks-changed` tick so the mood follows
-//! the clock.
+//! The 60 s loop: "due soon" notifications, tray tooltip, a `tasks-changed`
+//! tick so the mood follows the clock, and re-anchoring the widget.
 
 use std::time::Duration;
 
@@ -10,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::state::{refresh, AppState};
+use crate::window;
 
 const TICK: Duration = Duration::from_secs(60);
 
@@ -24,6 +24,8 @@ pub fn spawn(app: AppHandle) {
                 eprintln!("background tick failed: {e:#}");
             }
             refresh(&app);
+            // Follow taskbar moves and resolution changes.
+            window::reanchor(&app);
         }
     });
 }

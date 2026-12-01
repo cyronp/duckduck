@@ -8,6 +8,7 @@ use mascot_core::{display_order, NewTask, Task};
 use tauri::{AppHandle, State};
 
 use crate::state::{refresh, AppState, MascotState};
+use crate::window;
 
 type CmdResult<T> = Result<T, String>;
 
@@ -70,4 +71,16 @@ pub fn delete_task(app: AppHandle, state: State<AppState>, id: String) -> CmdRes
 #[tauri::command]
 pub fn get_mascot_state(state: State<AppState>) -> CmdResult<MascotState> {
     state.mascot_state().map_err(to_string)
+}
+
+/// Grows the widget to show the task panel, or shrinks it back to the duck.
+#[tauri::command]
+pub fn set_expanded(app: AppHandle, expanded: bool) {
+    window::set_expanded(&app, expanded);
+}
+
+/// The widget's close button. The app keeps running in the tray.
+#[tauri::command]
+pub fn close_widget(window: tauri::WebviewWindow) {
+    window::close(&window);
 }

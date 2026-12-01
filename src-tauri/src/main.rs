@@ -12,7 +12,6 @@ use tauri::{Manager, RunEvent};
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_positioner::init())
         .manage(window::WindowState::default())
         .invoke_handler(tauri::generate_handler![
             commands::list_tasks,
@@ -20,12 +19,16 @@ fn main() {
             commands::toggle_task,
             commands::delete_task,
             commands::get_mascot_state,
+            commands::set_expanded,
+            commands::close_widget,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(state::AppState::open(&dir.join("tasks.db"))?);
             tray::create(app.handle())?;
+            // The duck widget is always shown; open it without stealing focus.
+            window::open(app.handle(), false);
             // The first tick fires immediately: tooltip and toasts are current at startup.
             background::spawn(app.handle().clone());
             Ok(())

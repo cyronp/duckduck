@@ -1,7 +1,13 @@
 <script lang="ts">
-  import type { Mood, Stats } from '../lib/api';
+  import type { Snippet } from 'svelte';
+  import type { Mood } from '../lib/api';
 
-  let { text, mood, stats }: { text: string; mood: Mood; stats?: Stats } = $props();
+  let {
+    text,
+    mood,
+    onClose,
+    children,
+  }: { text: string; mood: Mood; onClose: () => void; children?: Snippet } = $props();
 
   const labels: Record<Mood, string> = {
     happy: 'chill',
@@ -19,14 +25,13 @@
     <path d="M5 0H4V1H3V2H2V3H1V4H0V5H5Z" fill="var(--ink)" />
     <path d="M5 1H4V2H3V3H2V4H5Z" fill="var(--paper)" />
   </svg>
+  <button class="close" onclick={onClose} aria-label="Close the duck (it stays in the tray)" title="Close">x</button>
   {#key text}
     <p class="pop">{text}</p>
   {/key}
   <footer>
     <span class="tag {mood}">{labels[mood]}</span>
-    {#if stats}
-      <span class="counts">{stats.overdue} late · {stats.pending} to do</span>
-    {/if}
+    {@render children?.()}
   </footer>
 </div>
 
@@ -36,7 +41,7 @@
     flex: 1;
     min-width: 0;
     margin: 0 3px 34px 6px;
-    padding: 8px 10px 7px;
+    padding: 8px 10px 8px;
   }
   .tail {
     position: absolute;
@@ -45,8 +50,28 @@
     width: 15px;
     height: 15px;
   }
+  .close {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .close:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
   p {
-    margin: 0 0 7px;
+    margin: 0 14px 8px 0;
     font-size: 14px;
     line-height: 1.3;
     user-select: text;
@@ -70,7 +95,4 @@
   .tag.worried { background: #ff9a8a; }
   .tag.desperate { background: #ff4f5e; color: #fff; }
   .tag.sleeping { background: #aeb3ff; }
-  .counts {
-    color: var(--muted);
-  }
 </style>

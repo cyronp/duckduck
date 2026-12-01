@@ -1,9 +1,9 @@
 # Task Mascot
 
-A Windows system-tray app with a pixel-art duck that keeps an eye on your
-tasks. Click the tray icon and the duck pops up over your desktop with your
-tasks on floating cards. It tells you what's coming up or overdue, and its mood
-follows the state of your list.
+A Windows desktop widget: a pixel-art duck that sits on top of the taskbar
+and keeps an eye on your tasks. It tells you what's coming up or overdue, and
+its mood follows the state of your list. Press **Tasks** and your tasks open on
+floating cards above it.
 
 This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
 
@@ -11,7 +11,7 @@ This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SV
 
 Prerequisites (Windows 10/11):
 
-- Rust stable with the MSVC toolchain (`rustup`), 1.94 or newer (the positioner plugin needs it)
+- Rust stable with the MSVC toolchain (`rustup`)
 - Visual Studio Build Tools with the "Desktop development with C++" workload
 - Node 20+
 - WebView2 (ships with Windows 10/11)
@@ -26,9 +26,18 @@ npm run build        # release build + installers (tauri build)
 `cargo tauri dev` also works if you install the CLI with `cargo install tauri-cli --version "^2"`.
 The npm script uses the same CLI from `node_modules`, which skips that compile step.
 
-The app starts as a **tray icon only**. Left-click it to toggle the mascot
-window. Right-click it for **Open** and **Quit**. Tasks are stored in
-`%APPDATA%\com.taskmascot.desktop\tasks.db`.
+On launch the duck appears in the bottom-right corner, right on the taskbar,
+and stays there (always on top). It starts compact: just the duck and its
+speech bubble.
+
+- **Tasks** (in the bubble) expands the widget upward to show the new-task form
+  and the list. **Hide** or `Esc` collapses it again.
+- **x** (top-right of the bubble) closes the widget. The app keeps running in
+  the tray.
+- **Tray icon:** left-click toggles the widget. Right-click opens a menu with
+  **Show duck** and **Quit**.
+
+Tasks are stored in `%APPDATA%\com.taskmascot.desktop\tasks.db`.
 
 ## Layout
 
@@ -41,11 +50,11 @@ crates/core/      domain logic, no Tauri dependency (package `core`, lib `mascot
   speech.rs       SpeechGenerator trait + TemplateSpeech
 src-tauri/
   main.rs         builder, plugins, setup, keep-alive on last window close
-  tray.rs         tray icon, Open/Quit menu, click → toggle window, tooltip
-  window.rs       mascot window built on demand, destroyed on blur
+  tray.rs         tray icon, Show/Quit menu, click → toggle widget, tooltip
+  window.rs       the widget: built at startup, anchored to the work area, compact/expanded
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
-  commands.rs     list_tasks, add_task, toggle_task, delete_task, get_mascot_state
-  background.rs   60 s loop: toasts, tooltip, tasks-changed
+  commands.rs     task commands, get_mascot_state, set_expanded, close_widget
+  background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
   src/lib/duck.ts pixel duck sprites: palette, body generator, per-mood face stamps
@@ -58,11 +67,21 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
 
 ## Decisions and deviations from the handoff
 
-- **Positioner: `TrayCenter`, not `TrayBottomRight`.** In
-  `tauri-plugin-positioner` 2.4, `TrayBottomRight` places the window *below* the
-  icon, which is off-screen with the usual bottom taskbar. `TrayCenter` places it
-  above the icon (below if there is no room), and `move_window_constrained` keeps
-  it on the monitor.
+- **An always-on widget instead of a popup (changes §5.6).** The handoff had
+  the window open on a tray click and close when it lost focus. Now it opens at
+  startup without taking focus and stays open. It's always on top and anchored
+  so its bottom-right corner sits on the bottom-right of the primary monitor's
+  **work area** (`Monitor::work_area`), i.e. directly on a bottom taskbar, 8 px
+  from the right edge. It's 190 px tall when compact. **Tasks** calls
+  `set_expanded`, which grows it to 540 px upward. The UI resizes the window
+  before showing the panel and hides the panel before shrinking. The 60 s tick
+  re-applies the position, so the widget follows taskbar and resolution
+  changes. The close button destroys the window and the tray brings it back.
+  The positioner plugin and the blur/reopen-guard logic were removed because
+  nothing needs them now.
+- **Cost of always-on:** WebView2 now runs whenever the duck is visible (see
+  Baseline). Closing the widget with **x** drops back to the tray-only
+  footprint.
 - **The `core` package's library is named `mascot_core`.** A library named
   `core` would shadow Rust's built-in `core` crate. The package is still `core`,
   so `cargo test -p core` works.
@@ -86,17 +105,14 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   mascot stays *Desperate* for 30 s before it calms down. To avoid waiting for
   the next 60 s tick, `refresh` schedules a one-shot refresh for the moment the
   calmer mood may show.
-- **Blur handling:** focus loss is debounced (150 ms, then re-checked) so a
-  brief focus blip doesn't destroy the window. Clicking the tray icon while the
-  window is open closes the window on blur, and Windows then delivers the click.
-  A 400 ms guard makes that click count as "close" instead of reopening the
-  window.
 - **Transparent, floating window.** The window is undecorated, `transparent`,
   has `shadow(false)` (otherwise Windows adds a 1px border and rounded corners)
   and an alpha-0 background, which is what makes the WebView2 layer transparent.
   `no_redirection_bitmap` avoids a white flash. Only the duck and the pixel cards
   are drawn. The window is still a rectangle for input, so clicks on the
-  see-through gaps go to the app, not to what's behind it.
+  see-through gaps go to the widget, not to what's behind it. When the panel is
+  open, the cards stack up from the duck so a short list leaves the empty space
+  at the top.
 - **Pixel style.** The duck is a 22×23 sprite: the round body is generated, then
   per-mood eyes, brows, tears, sweat, sparkle and Z's are stamped on as small
   pixel grids (`ui/src/lib/duck.ts`). It's rendered as SVG rects with
@@ -105,10 +121,10 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   talking. The cards use notched box-shadow outlines with hard drop shadows. The
   font is Pixelify Sans (OFL), bundled through `@fontsource`, so nothing is
   fetched at runtime.
-- **Window lifecycle: create/destroy, not hide/show.** Debug builds log
-  `mascot window ready in N ms` on every open. The time from tray click to a
-  loaded page **has not been measured yet** (see "Still to verify"). If it is
-  above ~400 ms, switch to hide/show and record that here.
+- **Reopening after close recreates the window** instead of hiding and
+  showing it, so a closed widget costs no WebView2 memory. Debug builds log
+  `duck widget ready in N ms`. It was 439 ms at startup under `tauri dev`. A
+  release build should be faster; measure it there if reopening feels slow.
 - **Notifications in dev** show "Windows PowerShell" as the sender. Per the
   Tauri docs, the app name and icon only appear for an installed app.
 - **CSP is `null`.** The app loads only bundled local content, and a strict CSP
@@ -118,18 +134,19 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
 
 ## Baseline
 
-Release build (`tauri build --no-bundle`), idle in the tray with no window open,
-measured with `Get-Process` 20 s after start on Windows 11:
+Release build (`tauri build --no-bundle`) on Windows 11, measured with
+`Get-Process` 20 s after start. The "widget open" column adds up the app and
+all of its WebView2 child processes.
 
-| Metric | Value |
-|---|---|
-| Executable size | 4.6 MB |
-| Working set | 28.3 MB |
-| Private bytes | 5.3 MB |
-| WebView2 child processes | 0 (none until the window opens) |
+| Metric | Widget open (default) | Widget closed (tray only) |
+|---|---|---|
+| Processes | 1 + 6 WebView2 | 1 |
+| Private bytes | ~152 MB total (app 5.5 MB) | 5.3 MB |
+| Working set | ~360 MB summed (shared pages counted more than once) | 28.3 MB |
+| Executable size | 4.6 MB | |
 
-Task Manager's "Memory" column (private working set) should fall between those
-two numbers. Re-check it there and update this table.
+Task Manager groups the WebView2 processes under the app. Its "Memory" column
+(private working set) is the number to compare. Update this table with it.
 
 ## Verified so far
 
@@ -137,26 +154,26 @@ two numbers. Re-check it there and update this table.
   and local midnight, every mood and the priority order, hysteresis, speech, and
   the repo including persistence across reopen).
 - `crates/core` has no `tauri` dependency.
-- Start-up creates no mascot window. Enumerating the process's windows shows
-  only the tray's hidden window and Tao's 16×16 event target. It also creates
-  `tasks.db`.
-- The transparent window renders over the desktop as intended (checked with a
-  temporary local build that opened the window at launch).
+- On start-up the widget appears without taking focus, at the bottom-right of
+  the work area (1920×1032 work area → window bottom at y = 1032, 8 px from the
+  right edge), and the app creates `tasks.db`.
+- **Tasks** grows the window upward from 190 to 540 px with the bottom edge
+  fixed on the taskbar. **Hide** shrinks it back. **x** destroys the window and
+  the process keeps running. These were pressed through UI Automation, without
+  mouse clicks.
+- The transparent window renders over the desktop as intended.
 - A task inserted with a due time 10 min ahead was notified on the next tick:
   `show()` returned OK and `notified_at` was set, so it can't fire twice.
 - All six duck moods render (checked in a browser with a mocked Tauri bridge).
 
 ## Still to verify by hand
 
-These need real clicks on the tray icon:
-
-- [ ] Left-click opens the window just above the tray, and clicking elsewhere closes it.
-- [ ] Clicking the icon while the window is open closes it (and doesn't reopen it).
-- [ ] The `datetime-local` picker popup doesn't close the window.
-- [ ] A task due in 10 min turns the mascot **Alert**, and one toast arrives within 60 s.
+- [ ] After **x**, a tray left-click (or **Show duck**) brings the widget back. Another tray click closes it.
+- [ ] Typing in the new-task form works. The widget takes focus when you click into it.
+- [ ] A task due in 10 min turns the duck **Alert**, and one toast arrives within 60 s.
 - [ ] 3 past-due tasks turn it **Desperate**. Completing 2 → **Worried** (after the 30 s hold). Completing the last → **Happy**/**Proud**.
-- [ ] Quit exits the app. Closing the window doesn't.
-- [ ] Window open time from the `mascot window ready in N ms` log (target < ~400 ms).
+- [ ] **Quit** exits the app.
+- [ ] With the taskbar on another edge, or a second monitor, the widget still lands somewhere sensible. It always uses the primary monitor's bottom-right.
 
 ## Next steps (not in the MVP)
 
@@ -168,6 +185,9 @@ These need real clicks on the tray icon:
   same `mood` and `speaking` inputs.
 - **AI speech:** `LlmSpeech: SpeechGenerator`. The mood stays deterministic and
   the LLM only writes the line.
+- Click-through on the transparent gaps (toggle `set_ignore_cursor_events` from
+  hit-testing in the page), dragging the widget to another spot, multi-monitor
+  placement.
 - Strict CSP, single-instance guard, autostart, updater (Tauri updater or
   Velopack), signed installer.
 - Editing tasks (title and due date), notes in the UI, recurring tasks.

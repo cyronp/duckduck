@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Mascot from './components/Mascot.svelte';
   import SpeechBubble from './components/SpeechBubble.svelte';
   import AddTask from './components/AddTask.svelte';
@@ -8,10 +8,14 @@
 
   let tasks = $state<api.Task[]>([]);
   let mascot = $state<api.MascotState | null>(null);
+  let expanded = $state(false);
   let speaking = $state(false);
   let now = $state(Date.now());
   let error = $state<string | null>(null);
   let speakTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const pending = $derived(mascot?.stats.pending ?? 0);
+  const overdue = $derived(mascot?.stats.overdue ?? 0);
 
   async function refresh() {
     try {
@@ -41,6 +45,23 @@
     }
   }
 
+  // Grow the window before showing the panel, and hide the panel before
+  // shrinking, so the content never renders into a too-small window.
+  async function toggleTasks() {
+    if (expanded) {
+      expanded = false;
+      await tick();
+      await run(() => api.setExpanded(false));
+    } else {
+      await run(() => api.setExpanded(true));
+      expanded = true;
+    }
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && expanded) toggleTasks();
+  }
+
   onMount(() => {
     refresh();
     const unlisten = api.onTasksChanged(refresh);
@@ -52,35 +73,63 @@
   });
 </script>
 
+<svelte:window onkeydown={onKeydown} />
+
 <div class="app">
+  {#if expanded}
+    <section class="panel">
+      <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
+      {#if error}<p class="error pixel-box pop">{error}</p>{/if}
+      <TaskList
+        {tasks}
+        {now}
+        onToggle={(id) => run(() => api.toggleTask(id))}
+        onDelete={(id) => run(() => api.deleteTask(id))}
+      />
+    </section>
+  {/if}
+
+
   <section class="hero">
     <Mascot mood={mascot?.mood ?? 'happy'} {speaking} />
-    <SpeechBubble text={mascot?.speech ?? '…'} mood={mascot?.mood ?? 'happy'} stats={mascot?.stats} />
+    <SpeechBubble
+      text={mascot?.speech ?? '…'}
+      mood={mascot?.mood ?? 'happy'}
+      onClose={() => run(api.closeWidget)}
+    >
+      <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
+        {expanded ? 'Hide' : 'Tasks'}
+        <span class="count">{pending}</span>
+        {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
+      </button>
+    </SpeechBubble>
   </section>
-
-  <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
-  {#if error}<p class="error pixel-box pop">{error}</p>{/if}
-  <TaskList
-    {tasks}
-    {now}
-    onToggle={(id) => run(() => api.toggleTask(id))}
-    onDelete={(id) => run(() => api.deleteTask(id))}
-  />
 </div>
 
 <style>
+  /* Anchored to the taskbar: everything stacks up from the bottom. */
   .app {
     height: 100vh;
     display: flex;
     flex-direction: column;
+    justify-content: flex-end;
     gap: 14px;
-    padding: 6px 10px 0;
+    padding: 8px 10px 0;
+  }
+  /* Cards stack up from the duck; a short list leaves the gap at the top. */
+  .panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 14px;
   }
   .hero {
+    flex-shrink: 0;
     display: flex;
     align-items: flex-end;
     gap: 4px;
-    min-height: 150px;
   }
   .error {
     margin: 0 3px;
@@ -88,5 +137,39 @@
     --paper: #ffe1dd;
     color: #a3221a;
     font-size: 13px;
+  }
+
+  .tasks-btn {
+    display: inline-flex;
+    white-space: nowrap;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 6px 2px 8px;
+    border: 0;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: var(--accent);
+    cursor: pointer;
+    box-shadow:
+      inset -2px -2px 0 0 #e0a800,
+      0 0 0 2px var(--ink);
+  }
+  .tasks-btn:active,
+  .tasks-btn.open {
+    box-shadow:
+      inset 2px 2px 0 0 #e0a800,
+      0 0 0 2px var(--ink);
+  }
+  .count {
+    padding: 0 4px;
+    background: var(--paper);
+    text-transform: none;
+  }
+  .count.late {
+    background: #ff4f5e;
+    color: #fff;
   }
 </style>

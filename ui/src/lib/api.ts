@@ -46,3 +46,9 @@ export const getMascotState = () => invoke<MascotState>('get_mascot_state');
 /** Fires after any change, and once a minute from the background loop. */
 export const onTasksChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('tasks-changed', () => cb());
+
+/** Grows the widget upward to show the task panel, or shrinks it back. */
+export const setExpanded = (expanded: boolean) => invoke<void>('set_expanded', { expanded });
+
+/** Closes the widget; the app keeps running in the tray. */
+export const closeWidget = () => invoke<void>('close_widget');

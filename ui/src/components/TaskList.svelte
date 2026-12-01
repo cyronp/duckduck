@@ -46,7 +46,8 @@
 <style>
   ul {
     list-style: none;
-    flex: 1;
+    /* Natural height, shrinking (and scrolling) only when the list is long. */
+    flex: 0 1 auto;
     min-height: 0;
     margin: 0;
     /* Room for the cards' outlines and drop shadows inside the scroll area. */
