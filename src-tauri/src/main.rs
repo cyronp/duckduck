@@ -1,17 +1,30 @@
 // Hide the console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+mod state;
 mod tray;
 mod window;
 
-use tauri::RunEvent;
+use tauri::{Manager, RunEvent};
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
         .manage(window::WindowState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::list_tasks,
+            commands::add_task,
+            commands::toggle_task,
+            commands::delete_task,
+            commands::get_mascot_state,
+        ])
         .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            app.manage(state::AppState::open(&dir.join("tasks.db"))?);
             tray::create(app.handle())?;
+            state::refresh(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -19,7 +32,10 @@ fn main() {
         .run(|_app, event| {
             // Closing the last window requests exit with `code: None`; keep
             // running in the tray. `app.exit()` (the Quit item) passes Some(code).
-            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+            if let RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+            {
                 api.prevent_exit();
             }
         });

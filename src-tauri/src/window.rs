@@ -66,14 +66,20 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         .on_page_load(move |_, payload| {
             if payload.event() == PageLoadEvent::Finished {
-                eprintln!("mascot window ready in {} ms", started.elapsed().as_millis());
+                eprintln!(
+                    "mascot window ready in {} ms",
+                    started.elapsed().as_millis()
+                );
             }
         })
         .build()?;
 
     // `TrayCenter` sits above the icon (below it if there's no room) and the
     // constrained move keeps the window on screen.
-    if window.move_window_constrained(Position::TrayCenter).is_err() {
+    if window
+        .move_window_constrained(Position::TrayCenter)
+        .is_err()
+    {
         let _ = window.move_window(Position::BottomRight);
     }
     window.show()?;

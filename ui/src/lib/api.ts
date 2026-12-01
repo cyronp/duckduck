@@ -1,0 +1,48 @@
+// Typed wrappers around the Tauri commands. Mirrors src-tauri/src/commands.rs.
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+
+export type Mood = 'happy' | 'proud' | 'alert' | 'worried' | 'desperate' | 'sleeping';
+
+export interface Task {
+  id: string;
+  title: string;
+  notes: string | null;
+  /** RFC 3339, UTC. */
+  due_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  notified_at: string | null;
+  source: string;
+  external_id: string | null;
+}
+
+export interface Stats {
+  pending: number;
+  overdue: number;
+  due_soon: number;
+  done_today: number;
+  is_night: boolean;
+}
+
+export interface MascotState {
+  mood: Mood;
+  speech: string;
+  stats: Stats;
+}
+
+export const listTasks = () => invoke<Task[]>('list_tasks');
+
+/** `due_at` is an RFC 3339 string (e.g. from `Date.toISOString()`). */
+export const addTask = (title: string, due_at?: string | null) =>
+  invoke<Task>('add_task', { title, due_at: due_at ?? null });
+
+export const toggleTask = (id: string) => invoke<Task>('toggle_task', { id });
+
+export const deleteTask = (id: string) => invoke<void>('delete_task', { id });
+
+export const getMascotState = () => invoke<MascotState>('get_mascot_state');
+
+/** Fires after any change, and once a minute from the background loop. */
+export const onTasksChanged = (cb: () => void): Promise<UnlistenFn> =>
+  listen('tasks-changed', () => cb());

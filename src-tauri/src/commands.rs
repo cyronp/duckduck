@@ -1,0 +1,73 @@
+//! `#[tauri::command]` handlers: the frontend contract.
+//!
+//! Arguments use snake_case (`due_at`) to match the documented contract instead
+//! of Tauri's default camelCase.
+
+use chrono::{DateTime, Local, Utc};
+use mascot_core::{display_order, NewTask, Task};
+use tauri::{AppHandle, State};
+
+use crate::state::{refresh, AppState, MascotState};
+
+type CmdResult<T> = Result<T, String>;
+
+fn to_string(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+#[tauri::command]
+pub fn list_tasks(state: State<AppState>) -> CmdResult<Vec<Task>> {
+    let tasks = state.repo.lock().unwrap().list().map_err(to_string)?;
+    Ok(display_order(tasks, Local::now()))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn add_task(
+    app: AppHandle,
+    state: State<AppState>,
+    title: String,
+    due_at: Option<String>,
+) -> CmdResult<Task> {
+    let due_at = due_at
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
+        .transpose()
+        .map_err(|e| format!("invalid due date: {e}"))?;
+    let new = NewTask {
+        title,
+        notes: None,
+        due_at,
+    };
+    let task = state
+        .repo
+        .lock()
+        .unwrap()
+        .add(new, Utc::now())
+        .map_err(to_string)?;
+    refresh(&app);
+    Ok(task)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn toggle_task(app: AppHandle, state: State<AppState>, id: String) -> CmdResult<Task> {
+    let task = state
+        .repo
+        .lock()
+        .unwrap()
+        .toggle(&id, Utc::now())
+        .map_err(to_string)?;
+    refresh(&app);
+    Ok(task)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn delete_task(app: AppHandle, state: State<AppState>, id: String) -> CmdResult<()> {
+    state.repo.lock().unwrap().delete(&id).map_err(to_string)?;
+    refresh(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_mascot_state(state: State<AppState>) -> CmdResult<MascotState> {
+    state.mascot_state().map_err(to_string)
+}
