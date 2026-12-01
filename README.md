@@ -100,7 +100,7 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
 - **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
   sit, plop down and flap more. Alert and worried ducks pace and look around.
   Desperate ducks run and hop. Sleeping ducks doze with Z's. Movement uses
-  whole-pixel steps (`steps()` animations, 5 px window steps) to stay in the
+  whole-pixel steps (`steps()` animations, 3 px window steps) to stay in the
   pixel-art style.
 - **Cost of always-on:** WebView2 now runs whenever the duck is visible (see
   Baseline). Closing the widget with **x** drops back to the tray-only
