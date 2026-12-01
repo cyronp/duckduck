@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 mascot-core = { path = "../crates/core", package = "core" }
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
 tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
 tokio = { version = "1", features = ["time"] }
 anyhow = "1"

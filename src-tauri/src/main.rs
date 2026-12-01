@@ -1,6 +1,7 @@
 // Hide the console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
 mod commands;
 mod state;
 mod tray;
@@ -10,6 +11,7 @@ use tauri::{Manager, RunEvent};
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_positioner::init())
         .manage(window::WindowState::default())
         .invoke_handler(tauri::generate_handler![
@@ -24,7 +26,8 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             app.manage(state::AppState::open(&dir.join("tasks.db"))?);
             tray::create(app.handle())?;
-            state::refresh(app.handle());
+            // The first tick fires immediately: tooltip and toasts are current at startup.
+            background::spawn(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
