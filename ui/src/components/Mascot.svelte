@@ -39,18 +39,11 @@
 <button class="poke" onclick={onPoke} aria-label="Poke the duck">
   <svg
     class="duck {action} {mood}"
-    viewBox="-1 -4 {W + 2} {H + 6}"
+    viewBox="-1 -4 {W + 2} {H + 4}"
     shape-rendering="crispEdges"
     role="img"
     aria-label="Duck looking {mood}"
   >
-    <!-- Dashed ground shadow. -->
-    <g class="shadow">
-      <rect x="3" y={H} width="2" height="1" />
-      <rect x="6" y={H} width="12" height="1" />
-      <rect x="19" y={H} width="2" height="1" />
-    </g>
-
     <g transform={facing === 'right' ? `translate(${W} 0) scale(-1 1)` : undefined}>
       <g class="hopper">
         {#if !grounded}
@@ -95,13 +88,11 @@
   }
   .duck {
     display: block;
-    width: 130px;
+    /* 3 screen px per sprite pixel (26 units wide incl. margins). */
+    width: 78px;
     height: auto;
     overflow: visible;
     animation: drop-in 0.5s steps(5) both;
-  }
-  .shadow {
-    fill: rgba(30, 20, 15, 0.3);
   }
 
   /* Pixel-style motion: whole-pixel jumps via steps(). In SVG, px = one sprite pixel. */
@@ -128,7 +119,7 @@
   }
 
   @keyframes drop-in {
-    0% { transform: translateY(-120px); }
+    0% { transform: translateY(-90px); }
     80% { transform: translateY(0); }
     90% { transform: translateY(4px); }
     100% { transform: translateY(0); }

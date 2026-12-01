@@ -11,6 +11,7 @@
   let mascot = $state<api.MascotState | null>(null);
   let expanded = $state(false);
   let hovered = $state(false);
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   let speaking = $state(false);
   let pose = $state<Pose>({ action: 'idle', facing: 'left', frame: 0 });
   let now = $state(Date.now());
@@ -22,7 +23,7 @@
   const pending = $derived(mascot?.stats.pending ?? 0);
   const overdue = $derived(mascot?.stats.overdue ?? 0);
   // The duck's head is left of centre when facing left, right of it otherwise.
-  const tailOffset = $derived(pose.facing === 'left' ? -8 : 8);
+  const tailOffset = $derived(pose.facing === 'left' ? -5 : 5);
 
   async function refresh() {
     try {
@@ -70,6 +71,14 @@
   }
 
   // The duck stands still while you're pointing at it or using the task panel.
+  // Hovering the duck or its chatbox sits it down. Leaving waits a moment so
+  // crossing the gap between the two doesn't make it hop up for one step.
+  function hover(on: boolean) {
+    clearTimeout(leaveTimer);
+    if (on) hovered = true;
+    else leaveTimer = setTimeout(() => (hovered = false), 300);
+  }
+
   // Read the flags before the optional call: `wanderer?.setPaused(...)` skips
   // its argument while `wanderer` is undefined, and the effect would then never
   // subscribe to them.
@@ -108,12 +117,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div
-  class="app"
-  role="presentation"
-  onmouseenter={() => (hovered = true)}
-  onmouseleave={() => (hovered = false)}
->
+<div class="app">
   {#if expanded}
     <section class="panel">
       <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
@@ -127,16 +131,20 @@
     </section>
   {/if}
 
-  <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
-    <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
-      {expanded ? 'Hide' : 'Tasks'}
-      <span class="count">{pending}</span>
-      {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
-    </button>
-  </SpeechBubble>
+  <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
+    <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
+      <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
+        {expanded ? 'Hide' : 'Tasks'}
+        <span class="count">{pending}</span>
+        {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
+      </button>
+    </SpeechBubble>
+  </div>
 
   <div class="duck-spot">
-    <Mascot {mood} {speaking} action={pose.action} facing={pose.facing} frame={pose.frame} onPoke={() => wanderer?.poke()} />
+    <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
+      <Mascot {mood} {speaking} action={pose.action} facing={pose.facing} frame={pose.frame} onPoke={() => wanderer?.poke()} />
+    </div>
   </div>
 </div>
 
@@ -147,8 +155,8 @@
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    gap: 12px;
-    padding: 6px 8px 0;
+    gap: 8px;
+    padding: 6px 6px 0;
   }
   .panel {
     flex: 1;
@@ -162,7 +170,7 @@
     flex-shrink: 0;
     display: flex;
     justify-content: center;
-    margin-top: -6px;
+    margin-top: -4px;
   }
   .error {
     margin: 0 3px;

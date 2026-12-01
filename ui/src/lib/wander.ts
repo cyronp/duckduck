@@ -23,8 +23,8 @@ export interface WandererOptions {
   x: number;
 }
 
-/** One sprite pixel at the 5x display scale: the duck moves in whole pixels. */
-const STEP = 5;
+/** One sprite pixel at the 3x display scale: the duck moves in whole pixels. */
+const STEP = 3;
 
 type Choice = Exclude<Action, 'sleep'> | 'look';
 const WEIGHTS: Record<Exclude<Mood, 'sleeping'>, Partial<Record<Choice, number>>> = {
@@ -78,7 +78,7 @@ export function createWanderer(o: WandererOptions) {
     const dir = target < x ? -1 : 1;
     set({ action: 'walk', facing: dir < 0 ? 'left' : 'right' });
     while (Math.abs(target - x) >= STEP) {
-      if (!(await nap(fast ? 60 : 130))) break;
+      if (!(await nap(fast ? 50 : 100))) break;
       x = await o.move(x + dir * STEP);
       set({ frame: pose.frame + 1 });
       if (x <= range.min || x >= range.max) break;
@@ -121,7 +121,8 @@ export function createWanderer(o: WandererOptions) {
         poked = false;
         await perform('hop');
       } else if (paused) {
-        set({ action: mood === 'sleeping' ? 'sleep' : 'idle' });
+        // Pointed at (or busy with the task panel): sit down and listen.
+        set({ action: mood === 'sleeping' ? 'sleep' : 'sit' });
         await new Promise((r) => setTimeout(r, 150));
       } else if (mood === 'sleeping') {
         set({ action: 'sleep' });
@@ -141,7 +142,7 @@ export function createWanderer(o: WandererOptions) {
     stop() {
       running = false;
     },
-    /** Stops wandering (e.g. while hovered or while the task panel is open). */
+    /** Sits the duck down (while hovered or while the task panel is open). */
     setPaused(value: boolean) {
       paused = value;
     },

@@ -33,7 +33,8 @@ walking along the taskbar, sitting, plopping down for a rest, quacking and
 hopping, flapping its wings, looking around. The chatbox above it follows
 wherever it goes.
 
-- **Point at the duck** and it stops to listen. **Click it** and it quacks.
+- **Point at the duck or its chatbox** and it sits down to listen. **Click the
+  duck** and it quacks.
 
 - **Tasks** (in the chatbox) expands the widget upward to show the new-task
   form and the list. The duck stays put while it's open. **Hide** or `Esc`
@@ -85,12 +86,16 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   needs them now.
 - **The duck walks by moving the whole window.** A full-width transparent strip
   above the taskbar would block clicks along the bottom of every app. So the
-  widget stays small (240×250 compact) and *it* walks. `wander.ts` picks the
-  actions and calls `move_widget(x)` once per step (5 px, one sprite pixel at 5×,
-  every 130 ms, or 60 ms when the duck is panicking). Rust clamps `x` to the
+  widget stays small (220×200 compact) and *it* walks. `wander.ts` picks the
+  actions and calls `move_widget(x)` once per step (3 px, one sprite pixel at 3×,
+  every 100 ms, or 50 ms when the duck is panicking). Rust clamps `x` to the
   work area and keeps the window on the taskbar. That costs a few IPC calls a
-  second. The duck pauses while hovered (so the buttons stay put under the
-  cursor) and while the task panel is open. **Tasks** calls `set_expanded`,
+  second. Hovering the duck or the chatbox (not the transparent gaps) sits it
+  down, so the buttons stay put under the cursor. It also sits while the task
+  panel is open. Leaving waits 300 ms, so moving between the chatbox and the
+  duck doesn't make it stand up for a step. While another always-on-top window
+  (e.g. a fullscreen game) covers it, WebView2 pauses its timers and the duck
+  stops walking until it's visible again. **Tasks** calls `set_expanded`,
   which grows the window to 360×580 upward, centred on the duck.
 - **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
   sit, plop down and flap more. Alert and worried ducks pace and look around.
@@ -179,8 +184,8 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - On start-up the widget appears without taking focus at the bottom-right of
   the work area (window bottom at y = 1032 = top of the taskbar), and the app
   creates `tasks.db`.
-- The duck walks: sampling the window every 0.5 s showed it moving 5 px at a
-  time (~38 px/s) along the taskbar with its bottom fixed at y = 1032, idling in
+- The duck walks: sampling the window every 0.5 s showed it moving one sprite
+  pixel at a time (measured at the earlier 5× scale, ~38 px/s) along the taskbar with its bottom fixed at y = 1032, idling in
   between walks.
 - **Tasks** grows the window to 360×580 centred on the duck, and the duck stops
   walking. **Hide** puts it back on the same spot, and it starts wandering
@@ -194,7 +199,7 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 
 ## Still to verify by hand
 
-- [ ] Pointing at the duck stops it. Clicking it makes it quack and hop.
+- [ ] Pointing at the duck or the chatbox sits it down. Clicking the duck makes it quack and hop.
 - [ ] After **x**, a tray left-click (or **Show duck**) brings the duck back where it was. Another tray click closes it.
 - [ ] Typing in the new-task form works. The widget takes focus when you click into it.
 - [ ] A task due in 10 min turns the duck **Alert**, and one toast arrives within 60 s.

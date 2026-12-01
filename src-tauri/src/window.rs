@@ -18,7 +18,7 @@ use tauri::{
 
 pub const LABEL: &str = "mascot";
 /// Logical sizes (width, height).
-const COMPACT: (f64, f64) = (240.0, 250.0);
+const COMPACT: (f64, f64) = (220.0, 200.0);
 const EXPANDED: (f64, f64) = (360.0, 580.0);
 /// Where the duck first appears: this far from the right edge, in logical px.
 const START_RIGHT_MARGIN: f64 = 8.0;
