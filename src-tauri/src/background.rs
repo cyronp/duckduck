@@ -43,7 +43,11 @@ fn notify_due_soon(app: &AppHandle) -> anyhow::Result<()> {
             due.with_timezone(&Local).format("%H:%M"),
             format_duration(due - now)
         );
-        app.notification().builder().title(&task.title).body(body).show()?;
+        app.notification()
+            .builder()
+            .title(&task.title)
+            .body(body)
+            .show()?;
         repo.mark_notified(&task.id, now)?;
     }
     Ok(())
