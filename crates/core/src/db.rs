@@ -1,12 +1,17 @@
 //! SQLite storage for tasks.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{params, types::Type, Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
-use crate::model::{NewTask, Task};
+use crate::model::{NewTask, RemoteTask, SyncSummary, Task};
+
+/// `source` of tasks created in the app. Tasks from any other source are
+/// read-only here: they change only through [`TaskRepo::sync_source`].
+pub const LOCAL_SOURCE: &str = "local";
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -16,6 +21,8 @@ pub enum DbError {
     NotFound(String),
     #[error("task title must not be empty")]
     EmptyTitle,
+    #[error("this task comes from {0}; change it there")]
+    ReadOnly(String),
 }
 
 pub type Result<T> = std::result::Result<T, DbError>;
@@ -36,6 +43,13 @@ const MIGRATIONS: &[&str] = &[
         external_id   TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_at);",
+    // 2: synced tasks are matched by (source, external_id); app settings
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_external
+        ON tasks(source, external_id) WHERE external_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );",
 ];
 
 const COLUMNS: &str =
@@ -106,7 +120,7 @@ impl TaskRepo {
             completed_at: None,
             created_at: now,
             notified_at: None,
-            source: "local".into(),
+            source: LOCAL_SOURCE.into(),
             external_id: None,
         };
         self.conn.execute(
@@ -129,6 +143,7 @@ impl TaskRepo {
     /// Marks a pending task as done at `now`, or a done task as pending again.
     pub fn toggle(&self, id: &str, now: DateTime<Utc>) -> Result<Task> {
         let task = self.get(id)?;
+        ensure_local(&task)?;
         let completed_at = if task.is_done() { None } else { Some(fmt(now)) };
         self.conn.execute(
             "UPDATE tasks SET completed_at = ?1 WHERE id = ?2",
@@ -138,6 +153,7 @@ impl TaskRepo {
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
+        ensure_local(&self.get(id)?)?;
         match self.conn.execute("DELETE FROM tasks WHERE id = ?1", [id])? {
             0 => Err(DbError::NotFound(id.to_owned())),
             _ => Ok(()),
@@ -151,6 +167,148 @@ impl TaskRepo {
         )?;
         Ok(())
     }
+
+    /// Makes the tasks of `source` match `remote`: adds new ones, updates the
+    /// rest and removes those no longer reported. `remote` must be the
+    /// provider's complete list, or tasks missing from it are deleted.
+    ///
+    /// A changed due date clears `notified_at`, so the new deadline notifies.
+    /// A task that was already done keeps its local completion time.
+    pub fn sync_source(
+        &self,
+        source: &str,
+        remote: &[RemoteTask],
+        now: DateTime<Utc>,
+    ) -> Result<SyncSummary> {
+        let mut summary = SyncSummary::default();
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut find = tx.prepare(
+                "SELECT id, due_at, completed_at FROM tasks WHERE source = ?1 AND external_id = ?2",
+            )?;
+            for task in remote {
+                let existing = find
+                    .query_row(params![source, task.external_id], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            date_col(row, 1)?,
+                            date_col(row, 2)?,
+                        ))
+                    })
+                    .optional()?;
+                let title = match task.title.trim() {
+                    "" => "Untitled",
+                    t => t,
+                };
+                match existing {
+                    None => {
+                        tx.execute(
+                            &format!(
+                                "INSERT INTO tasks ({COLUMNS})
+                                 VALUES (?1, ?2, NULL, ?3, ?4, ?5, NULL, ?6, ?7)"
+                            ),
+                            params![
+                                Uuid::new_v4().to_string(),
+                                title,
+                                task.due_at.map(fmt),
+                                task.completed_at.map(fmt),
+                                fmt(now),
+                                source,
+                                task.external_id,
+                            ],
+                        )?;
+                        summary.added += 1;
+                    }
+                    Some((id, due_at, completed_at)) => {
+                        let completed_at = task.completed_at.map(|c| completed_at.unwrap_or(c));
+                        let changed = tx.execute(
+                            "UPDATE tasks SET
+                                title = ?1,
+                                due_at = ?2,
+                                completed_at = ?3,
+                                notified_at = CASE WHEN ?4 THEN NULL ELSE notified_at END
+                             WHERE id = ?5
+                               AND (title IS NOT ?1 OR due_at IS NOT ?2 OR completed_at IS NOT ?3)",
+                            params![
+                                title,
+                                task.due_at.map(fmt),
+                                completed_at.map(fmt),
+                                due_at != task.due_at,
+                                id,
+                            ],
+                        )?;
+                        summary.updated += changed as u32;
+                    }
+                }
+            }
+
+            let keep: HashSet<&str> = remote.iter().map(|t| t.external_id.as_str()).collect();
+            let mut all = tx.prepare("SELECT id, external_id FROM tasks WHERE source = ?1")?;
+            let stale: Vec<String> = all
+                .query_map([source], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+                .into_iter()
+                .filter(|(_, ext)| !ext.as_deref().is_some_and(|e| keep.contains(e)))
+                .map(|(id, _)| id)
+                .collect();
+            for id in stale {
+                tx.execute("DELETE FROM tasks WHERE id = ?1", [id])?;
+                summary.removed += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(summary)
+    }
+
+    /// Deletes every task of `source`, e.g. when its provider is disconnected.
+    pub fn delete_source(&self, source: &str) -> Result<usize> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM tasks WHERE source = ?1", [source])?)
+    }
+
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_setting(&self, key: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+}
+
+fn ensure_local(task: &Task) -> Result<()> {
+    if task.source == LOCAL_SOURCE {
+        Ok(())
+    } else {
+        Err(DbError::ReadOnly(provider_name(&task.source)))
+    }
+}
+
+/// "notion" -> "Notion", for messages.
+fn provider_name(source: &str) -> String {
+    let mut chars = source.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// RFC 3339 in UTC with a `Z` suffix, so stored dates also sort as text.
@@ -256,6 +414,111 @@ mod tests {
         let t = repo.add(new_task("a"), now()).unwrap();
         repo.mark_notified(&t.id, now()).unwrap();
         assert_eq!(repo.get(&t.id).unwrap().notified_at, Some(now()));
+    }
+
+    fn remote(id: &str, title: &str) -> RemoteTask {
+        RemoteTask {
+            external_id: id.into(),
+            title: title.into(),
+            due_at: None,
+            completed_at: None,
+        }
+    }
+
+    fn by_external(repo: &TaskRepo, id: &str) -> Task {
+        repo.list()
+            .unwrap()
+            .into_iter()
+            .find(|t| t.external_id.as_deref() == Some(id))
+            .unwrap()
+    }
+
+    #[test]
+    fn sync_adds_updates_and_removes() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        let local = repo.add(new_task("local"), now()).unwrap();
+
+        let s = repo
+            .sync_source("notion", &[remote("a", "A"), remote("b", "B")], now())
+            .unwrap();
+        assert_eq!((s.added, s.updated, s.removed), (2, 0, 0));
+        assert_eq!(by_external(&repo, "a").source, "notion");
+
+        // Unchanged tasks don't count as updated; "b" is gone remotely.
+        let s = repo
+            .sync_source("notion", &[remote("a", "A"), remote("c", "C")], now())
+            .unwrap();
+        assert_eq!((s.added, s.updated, s.removed), (1, 0, 1));
+
+        let s = repo
+            .sync_source("notion", &[remote("a", "A renamed")], now())
+            .unwrap();
+        assert_eq!((s.added, s.updated, s.removed), (0, 1, 1));
+        assert_eq!(by_external(&repo, "a").title, "A renamed");
+
+        // Local tasks are never touched by a sync.
+        repo.sync_source("notion", &[], now()).unwrap();
+        assert_eq!(repo.list().unwrap(), vec![local]);
+    }
+
+    #[test]
+    fn sync_keeps_notified_at_unless_due_changes() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        let due = now() + chrono::Duration::minutes(10);
+        let mut task = RemoteTask {
+            due_at: Some(due),
+            ..remote("a", "A")
+        };
+        repo.sync_source("notion", &[task.clone()], now()).unwrap();
+        let id = by_external(&repo, "a").id;
+        repo.mark_notified(&id, now()).unwrap();
+
+        repo.sync_source("notion", &[task.clone()], now()).unwrap();
+        assert_eq!(repo.get(&id).unwrap().notified_at, Some(now()));
+
+        task.due_at = Some(due + chrono::Duration::hours(1));
+        repo.sync_source("notion", &[task], now()).unwrap();
+        assert_eq!(repo.get(&id).unwrap().notified_at, None);
+    }
+
+    #[test]
+    fn sync_keeps_first_completion_time() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        let later = now() + chrono::Duration::hours(3);
+        let done = |at| RemoteTask {
+            completed_at: Some(at),
+            ..remote("a", "A")
+        };
+        repo.sync_source("notion", &[done(now())], now()).unwrap();
+        repo.sync_source("notion", &[done(later)], later).unwrap();
+        assert_eq!(by_external(&repo, "a").completed_at, Some(now()));
+
+        repo.sync_source("notion", &[remote("a", "A")], later)
+            .unwrap();
+        assert_eq!(by_external(&repo, "a").completed_at, None);
+    }
+
+    #[test]
+    fn synced_tasks_are_read_only() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        repo.sync_source("notion", &[remote("a", "A")], now())
+            .unwrap();
+        let id = by_external(&repo, "a").id;
+        assert!(matches!(repo.toggle(&id, now()), Err(DbError::ReadOnly(p)) if p == "Notion"));
+        assert!(matches!(repo.delete(&id), Err(DbError::ReadOnly(_))));
+        assert_eq!(repo.delete_source("notion").unwrap(), 1);
+        assert!(repo.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        assert_eq!(repo.setting("k").unwrap(), None);
+        repo.set_setting("k", "1").unwrap();
+        repo.set_setting("k", "2").unwrap();
+        assert_eq!(repo.setting("k").unwrap().as_deref(), Some("2"));
+        repo.delete_setting("k").unwrap();
+        assert_eq!(repo.setting("k").unwrap(), None);
     }
 
     #[test]

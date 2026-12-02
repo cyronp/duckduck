@@ -24,6 +24,27 @@ impl Task {
     }
 }
 
+/// A task as an external provider reports it, before it is merged into the
+/// local database by [`crate::TaskRepo::sync_source`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteTask {
+    /// The task's id in the provider; unique per source.
+    pub external_id: String,
+    pub title: String,
+    pub due_at: Option<DateTime<Utc>>,
+    /// When the provider says the task was done, or `None` while it is pending.
+    /// An existing local completion time is kept over this one.
+    pub completed_at: Option<DateTime<Utc>>,
+}
+
+/// What a sync changed in the local database.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SyncSummary {
+    pub added: u32,
+    pub updated: u32,
+    pub removed: u32,
+}
+
 /// Input for creating a task.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct NewTask {
