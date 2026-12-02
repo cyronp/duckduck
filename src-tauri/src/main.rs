@@ -4,6 +4,7 @@
 mod background;
 mod commands;
 mod notion;
+mod settings;
 mod state;
 mod tray;
 mod window;
@@ -13,6 +14,8 @@ use tauri::{Manager, RunEvent};
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        // Opens the app at login, when turned on in the settings.
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(window::WindowState::default())
         .manage(notion::NotionState::default())
         .invoke_handler(tauri::generate_handler![
@@ -31,6 +34,10 @@ fn main() {
             commands::connect_notion,
             commands::disconnect_notion,
             commands::sync_notion,
+            commands::get_settings,
+            commands::set_language,
+            commands::set_autostart,
+            commands::set_task_view,
             commands::open_task_source,
             commands::get_stage,
             commands::move_widget,

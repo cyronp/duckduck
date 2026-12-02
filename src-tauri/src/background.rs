@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use chrono::{Local, Utc};
-use mascot_core::{speech::format_duration, tasks_to_notify};
+use mascot_core::{speech::format_duration, tasks_to_notify, Lang};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
@@ -37,14 +37,16 @@ fn notify_due_soon(app: &AppHandle) -> anyhow::Result<()> {
     let repo = state.repo.lock().unwrap();
     let tasks = repo.list()?;
     let now = Utc::now();
+    let lang = state.lang();
 
     for task in tasks_to_notify(&tasks, now) {
         let Some(due) = task.due_at else { continue };
-        let body = format!(
-            "Due at {} (in {})",
-            due.with_timezone(&Local).format("%H:%M"),
-            format_duration(due - now)
-        );
+        let at = due.with_timezone(&Local).format("%H:%M");
+        let left = format_duration(due - now);
+        let body = match lang {
+            Lang::En => format!("Due at {at} (in {left})"),
+            Lang::PtBr => format!("Vence às {at} (em {left})"),
+        };
         app.notification()
             .builder()
             .title(&task.title)

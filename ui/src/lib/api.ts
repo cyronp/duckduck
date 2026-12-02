@@ -179,3 +179,30 @@ export interface Placed {
 
 /** Moves the widget anywhere: left edge at `x`, `lift` px above the taskbar. */
 export const dragWidget = (x: number, lift: number) => invoke<Placed>('drag_widget', { x, lift });
+
+export interface Settings {
+  /** `en` or `pt-BR`. */
+  language: string;
+  /** Whether the app opens when you sign in. */
+  autostart: boolean;
+  /** How the task panel lays out the list. */
+  task_view: TaskView;
+}
+
+/** How the task panel lays out the list. */
+export type TaskView = 'grouped' | 'filters' | 'agenda';
+
+/** Switches how the task panel lays out the list. */
+export const setTaskView = (view: TaskView) => invoke<Settings>('set_task_view', { view });
+
+export const getSettings = () => invoke<Settings>('get_settings');
+
+/** Switches the language of the duck, the panel and the tray. */
+export const setLanguage = (language: string) => invoke<Settings>('set_language', { language });
+
+/** Turns opening the app at login on or off. */
+export const setAutostart = (enabled: boolean) => invoke<Settings>('set_autostart', { enabled });
+
+/** Fires in both windows whenever a setting changes. */
+export const onSettingsChanged = (cb: (settings: Settings) => void): Promise<UnlistenFn> =>
+  listen<Settings>('settings-changed', (event) => cb(event.payload));

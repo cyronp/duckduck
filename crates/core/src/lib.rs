@@ -2,12 +2,14 @@
 //! be reused by another shell (e.g. a GPUI front end) later.
 
 pub mod db;
+pub mod lang;
 pub mod model;
 pub mod mood;
 pub mod speech;
 pub mod stats;
 
 pub use db::{DbError, TaskRepo};
+pub use lang::Lang;
 pub use model::{NewTask, RemoteTask, Stats, SyncSummary, Task};
 pub use mood::{compute_mood, Mood, MoodTracker};
 pub use speech::{SpeechGenerator, TemplateSpeech};

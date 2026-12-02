@@ -6,6 +6,7 @@
   import { formatDate, relativeDue } from '../lib/time';
   import FieldView from './FieldView.svelte';
   import NotionIcon from './NotionIcon.svelte';
+  import { t } from '../lib/i18n.svelte';
 
   let {
     task,
@@ -54,14 +55,14 @@
 </script>
 
 <header>
-  <button class="btn quiet" onclick={onBack}>Back</button>
+  <button class="btn quiet" onclick={onBack}>{t('common.back')}</button>
   <div class="header-actions">
     {#if synced}
-      <button class="btn quiet icon-btn" onclick={() => onOpen(task.id)} title="Open in Notion" aria-label="Open in Notion">
+      <button class="btn quiet icon-btn" onclick={() => onOpen(task.id)} title={t('detail.openNotion')} aria-label={t('detail.openNotion')}>
         <NotionIcon size={16} />
       </button>
     {/if}
-    <button class="btn quiet" onclick={onEdit}>Edit</button>
+    <button class="btn quiet" onclick={onEdit}>{t('common.edit')}</button>
   </div>
 </header>
 
@@ -80,16 +81,16 @@
         <dd><FieldView {field} /></dd>
       {/each}
     {:else}
-      <dt>Start</dt>
+      <dt>{t('detail.start')}</dt>
       <dd>{#if task.start_at}{formatDate(task.start_at)}{:else}<span class="none">—</span>{/if}</dd>
-      <dt>Due</dt>
+      <dt>{t('detail.due')}</dt>
       <dd>{#if task.due_at}{formatDate(task.due_at)}{:else}<span class="none">—</span>{/if}</dd>
-      <dt>Added</dt>
+      <dt>{t('detail.added')}</dt>
       <dd>{formatDate(task.created_at)}</dd>
     {/if}
     {#if task.completed_at}
-      <dt>Done</dt>
-      <dd title={synced ? "Notion doesn't record when a task was done: this is when the app saw it done" : undefined}>
+      <dt>{t('detail.done')}</dt>
+      <dd title={synced ? t('detail.doneHint') : undefined}>
         {formatDate(task.completed_at)}
       </dd>
     {/if}
@@ -97,7 +98,7 @@
 
   {#if task.notes}
     <section>
-      <h4>Description</h4>
+      <h4>{t('detail.description')}</h4>
       <p class="notes">{task.notes}</p>
     </section>
   {/if}
@@ -106,11 +107,11 @@
 <footer>
   <label class="done-toggle">
     <input type="checkbox" checked={done} disabled={busy} onchange={toggle} />
-    Done
+    {t('detail.done')}
   </label>
   {#if !synced}
     <button class="btn quiet delete" class:confirming onclick={remove}>
-      {confirming ? 'Really delete?' : 'Delete'}
+      {confirming ? t('detail.reallyDelete') : t('detail.delete')}
     </button>
   {/if}
 </footer>

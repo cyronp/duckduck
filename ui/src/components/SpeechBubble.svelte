@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Mood } from '../lib/api';
+  import { t } from '../lib/i18n.svelte';
 
   let {
     text,
@@ -16,24 +17,15 @@
     onClose: () => void;
     children?: Snippet;
   } = $props();
-
-  const labels: Record<Mood, string> = {
-    happy: 'chill',
-    proud: 'proud',
-    alert: 'heads up',
-    worried: 'worried',
-    desperate: 'panic!',
-    sleeping: 'zzz',
-  };
 </script>
 
 <div class="bubble pixel-box" aria-live="polite">
-  <button class="close" onclick={onClose} aria-label="Close the duck (it stays in the tray)" title="Close">x</button>
+  <button class="close" onclick={onClose} aria-label={t('duck.closeLabel')} title={t('duck.close')}>x</button>
   {#key text}
     <p class="pop">{text}</p>
   {/key}
   <footer>
-    <span class="tag {mood}">{labels[mood]}</span>
+    <span class="tag {mood}">{t(`mood.${mood}`)}</span>
     {@render children?.()}
   </footer>
   <!-- Pixel tail pointing down at the duck's head. -->

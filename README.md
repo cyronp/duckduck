@@ -44,8 +44,8 @@ wherever it goes.
 - **Tasks** (in the chatbox) swaps the chatbox for your list, on a card just
   above the duck. **+ Add task** swaps it for a form (title, and optionally a
   description, start and due date); adding or **Cancel** brings the list back.
-  The duck stays put while it's open. **x** or `Esc` on the list closes the
-  card and brings the chatbox back.
+  The duck stays put while it's open. **_** (minimize) or `Esc` on the list
+  tucks the card away and brings the chatbox back.
 - **›** at the end of a row opens the task's full view: a status badge, the
   title, dates, description and, for a Notion task, all of its page's
   properties. **Edit** opens a form for everything; **Delete** (asks once)
@@ -58,9 +58,30 @@ wherever it goes.
 
 Tasks are stored in `%APPDATA%\com.taskmascot.desktop\tasks.db`.
 
+### Settings
+
+The **•••** button in the task card's header opens the settings page:
+
+- **Open on startup:** starts the app when you sign in (a `Run` registry
+  entry, through `tauri-plugin-autostart`). Under `tauri dev` this registers
+  the dev build's executable.
+- **Language:** English or Brazilian Portuguese, for the panel, the duck's
+  lines, notifications and the tray. Until one is picked it follows the OS
+  locale. Errors from the backend (e.g. Notion's) stay in English.
+- **Task list:** how the card lays out your tasks, each choice shown with a
+  little drawing of it:
+  - **Grouped** (the default): tight rows under headers you can fold:
+    Overdue, Today, Next 7 days, Later, No date and Done (folded to start with).
+  - **Search & filters:** a search box in place of the title, tabs with counts
+    (Open, Late, Today, Notion, Done), and when each task is due under it.
+    `Esc` clears the search.
+  - **Agenda:** a timeline by day with a red line at the current time. It
+    opens scrolled to today; **↑ n late** goes back up to overdue days.
+- **Notion sync:** see below.
+
 ### Notion
 
-The Notion button in the task card's header connects a Notion database:
+The settings page's Notion section connects a Notion database:
 
 1. Create an internal integration at notion.so/profile/integrations and copy its secret.
 2. In the database, **•••** → **Connections** → add the integration.
@@ -119,27 +140,33 @@ crates/notion/    Notion API client: reads tasks, writes edits back (package `no
   fields.rs       every page property as a Field (stored as the task's `properties` JSON), edits → page update
   stats.rs        compute_stats, next_task, tasks_to_notify, display_order (pure, take `now`)
   mood.rs         Mood, compute_mood, MoodTracker (hysteresis)
-  speech.rs       SpeechGenerator trait + TemplateSpeech
+  speech.rs       SpeechGenerator trait + TemplateSpeech (English and Brazilian Portuguese lines)
+  lang.rs         Lang (en, pt-BR) and its codes
 src-tauri/
   main.rs         builder, plugins, setup, keep-alive on last window close
-  tray.rs         tray icon, Show/Quit menu, click → toggle widget, tooltip
+  tray.rs         tray icon, Show/Sync/Quit menu (re-worded on a language change), click → toggle widget, tooltip
   window.rs       the duck widget (stands on the work area's bottom, walks) and the task panel window above it
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
   commands.rs     task commands (add/update/toggle/delete, edit_notion_task, notion_options), get_mascot_state,
                   open_panel, close_panel, close_widget, get_stage, move_widget, drag_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
   notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
+  settings.rs     language (settings table) and autostart (plugin), settings-changed
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
+  src/lib/i18n.svelte.ts the page's words in each language, t() and the reactive current language
   src/lib/fields.ts status badge, Notion colors, field order, edit-form drafts; src/lib/time.ts date formats
   src/assets/sprites/ duck.png + duck.json: the duck's sprite sheet (Aseprite "Hash" JSON)
   src/lib/sprite.ts sprite sheet types + loader; src/lib/duck.ts loads the duck's sheet
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking, panic when held, falling back down
   src/lib/drag.ts  picking the duck up: click vs drag, latest-position-only window moves
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
-  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), TaskList,
-                  TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput (edit a Notion
-                  task), FieldView (one property, read-only), NotionSettings (connect / sync / disconnect), NotionIcon
+  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox),
+                  GroupedTaskList / FilteredTaskList / AgendaTaskList (the list's views, built from TaskCheck, DueChip
+                  and RowButtons), TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput
+                  (edit a Notion task), FieldView (one property, read-only), Settings (the settings page), ViewPicker
+                  (its view cards), NotionSettings (its Notion section: connect / sync / disconnect), NotionIcon, DotsIcon
+  src/lib/views.ts  what the views share: buckets, sorting by due date, agenda days, search
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,
@@ -325,6 +352,6 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
   hit-testing in the page), picking the duck up and dropping it somewhere else,
   walking across monitors, more animations (pecking, preening, swimming in a
   puddle when it rains...).
-- Strict CSP, single-instance guard, autostart, updater (Tauri updater or
+- Strict CSP, single-instance guard, updater (Tauri updater or
   Velopack), signed installer.
 - Editing tasks (title and due date), notes in the UI, recurring tasks.

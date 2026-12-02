@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import type { Mood } from '../lib/api';
+  import { t } from '../lib/i18n.svelte';
   import type { Action, Facing } from '../lib/wander';
   import { H, W, duck } from '../lib/duck';
   import Sprite from './Sprite.svelte';
@@ -45,7 +46,7 @@
   const face = $derived(panicking ? 'desperate' : mood);
 </script>
 
-<button class="poke" onclick={onPoke} aria-label="Poke the duck">
+<button class="poke" onclick={onPoke} aria-label={t('duck.poke')}>
   <!-- A (W+2) x (H+4) box: room for the z's above the head and the shake. -->
   <div
     class="duck {action} {mood}"
@@ -53,7 +54,7 @@
     style:--w={W}
     style:--h={H}
     role="img"
-    aria-label={panicking ? 'Duck panicking' : `Duck looking ${mood}`}
+    aria-label={panicking ? t('duck.panicking') : t('duck.looking', { mood: t(`mood.${mood}`) })}
   >
     <div class="stage" class:flip={facing === 'right'}>
       <div class="layer hopper">

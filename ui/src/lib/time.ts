@@ -1,3 +1,5 @@
+import { lang, t } from './i18n.svelte';
+
 export type Tone = 'overdue' | 'soon' | 'later';
 
 const MIN = 60_000;
@@ -12,7 +14,7 @@ function span(mins: number): string {
 /** "just now", "5 min ago", "2 h ago", ... for a past time. */
 export function timeAgo(iso: string, now: number): string {
   const mins = Math.round(Math.max(0, now - Date.parse(iso)) / MIN);
-  return mins < 1 ? 'just now' : `${span(mins)} ago`;
+  return mins < 1 ? t('time.justNow') : t('time.ago', { span: span(mins) });
 }
 
 const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -22,7 +24,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const isDayOnly = (date: string) => DAY_ONLY.test(date);
 
 /**
- * A date for reading: "Thu 3 Dec, 18:00", or "Thu 3 Dec" for a Notion day
+ * A date for reading, in the page's language: "Thu 3 Dec, 18:00", or "Thu 3 Dec" for a Notion day
  * without a time. The year shows when it isn't this year's.
  */
 export function formatDate(date: string): string {
@@ -31,7 +33,7 @@ export function formatDate(date: string): string {
   const d = dayOnly ? new Date(`${date}T00:00`) : new Date(date);
   if (Number.isNaN(d.getTime())) return date;
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  const day = d.toLocaleDateString('en-GB', {
+  const day = d.toLocaleDateString(lang() === 'pt-BR' ? 'pt-BR' : 'en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -75,7 +77,10 @@ export function relativeDue(dueIso: string, now: number): { text: string; tone: 
   const diff = Date.parse(dueIso) - now;
   const mins = Math.round(Math.abs(diff) / MIN);
   if (diff < 0) {
-    return { text: mins < 1 ? 'due now' : `${span(mins)} overdue`, tone: 'overdue' };
+    return { text: mins < 1 ? t('time.dueNow') : t('time.overdue', { span: span(mins) }), tone: 'overdue' };
   }
-  return { text: mins < 1 ? 'due now' : `in ${span(mins)}`, tone: diff <= SOON ? 'soon' : 'later' };
+  return {
+    text: mins < 1 ? t('time.dueNow') : t('time.in', { span: span(mins) }),
+    tone: diff <= SOON ? 'soon' : 'later',
+  };
 }

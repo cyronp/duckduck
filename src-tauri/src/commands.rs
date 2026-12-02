@@ -11,6 +11,7 @@ use mascot_notion::{Choice, FieldEdit};
 use tauri::{AppHandle, Manager, State};
 
 use crate::notion::{self, NotionStatus};
+use crate::settings::{self, Settings};
 use crate::state::{refresh, AppState, MascotState};
 use crate::window;
 
@@ -199,6 +200,30 @@ pub async fn disconnect_notion(app: AppHandle) -> CmdResult<NotionStatus> {
 #[tauri::command]
 pub async fn sync_notion(app: AppHandle) -> NotionStatus {
     notion::sync(&app).await
+}
+
+/// The language, whether the app opens at login, and the task list's view.
+#[tauri::command]
+pub fn get_settings(app: AppHandle) -> Settings {
+    settings::get(&app)
+}
+
+/// Switches the language (`en` or `pt-BR`) of the duck, the panel and the tray.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_language(app: AppHandle, language: String) -> CmdResult<Settings> {
+    settings::set_language(&app, &language)
+}
+
+/// Turns opening the app at login on or off.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<Settings> {
+    settings::set_autostart(&app, enabled)
+}
+
+/// Switches how the task panel lays out the list: `grouped`, `filters` or `agenda`.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_task_view(app: AppHandle, view: String) -> CmdResult<Settings> {
+    settings::set_task_view(&app, &view)
 }
 
 /// Opens a synced task where it came from (its Notion page). The link is built
