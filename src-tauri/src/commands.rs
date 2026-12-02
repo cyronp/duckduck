@@ -3,9 +3,12 @@
 //! Arguments use snake_case (`due_at`) to match the documented contract instead
 //! of Tauri's default camelCase.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Local, Utc};
 use mascot_core::{display_order, NewTask, Task};
-use tauri::{AppHandle, State};
+use mascot_notion::{Choice, FieldEdit};
+use tauri::{AppHandle, Manager, State};
 
 use crate::notion::{self, NotionStatus};
 use crate::state::{refresh, AppState, MascotState};
@@ -15,6 +18,39 @@ type CmdResult<T> = Result<T, String>;
 
 fn to_string(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// An optional RFC 3339 date from the page; blank means none.
+fn parse_date(value: Option<String>, what: &str) -> CmdResult<Option<DateTime<Utc>>> {
+    value
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
+        .transpose()
+        .map_err(|e| format!("invalid {what} date: {e}"))
+}
+
+/// A local task's fields as the add and edit forms send them.
+fn task_fields(
+    title: String,
+    notes: Option<String>,
+    start_at: Option<String>,
+    due_at: Option<String>,
+) -> CmdResult<NewTask> {
+    Ok(NewTask {
+        title,
+        notes,
+        start_at: parse_date(start_at, "start")?,
+        due_at: parse_date(due_at, "due")?,
+    })
+}
+
+fn get_task(app: &AppHandle, id: &str) -> CmdResult<Task> {
+    app.state::<AppState>()
+        .repo
+        .lock()
+        .unwrap()
+        .get(id)
+        .map_err(to_string)
 }
 
 #[tauri::command]
@@ -28,18 +64,11 @@ pub fn add_task(
     app: AppHandle,
     state: State<AppState>,
     title: String,
+    notes: Option<String>,
+    start_at: Option<String>,
     due_at: Option<String>,
 ) -> CmdResult<Task> {
-    let due_at = due_at
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
-        .transpose()
-        .map_err(|e| format!("invalid due date: {e}"))?;
-    let new = NewTask {
-        title,
-        notes: None,
-        due_at,
-    };
+    let new = task_fields(title, notes, start_at, due_at)?;
     let task = state
         .repo
         .lock()
@@ -50,9 +79,57 @@ pub fn add_task(
     Ok(task)
 }
 
+/// Replaces a local task's title, description and dates.
 #[tauri::command(rename_all = "snake_case")]
-pub fn toggle_task(app: AppHandle, state: State<AppState>, id: String) -> CmdResult<Task> {
+pub fn update_task(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    title: String,
+    notes: Option<String>,
+    start_at: Option<String>,
+    due_at: Option<String>,
+) -> CmdResult<Task> {
+    let edit = task_fields(title, notes, start_at, due_at)?;
     let task = state
+        .repo
+        .lock()
+        .unwrap()
+        .update(&id, edit)
+        .map_err(to_string)?;
+    refresh(&app);
+    Ok(task)
+}
+
+/// Saves edited fields of a Notion task to its page, then here.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn edit_notion_task(app: AppHandle, id: String, edits: Vec<FieldEdit>) -> CmdResult<Task> {
+    let task = get_task(&app, &id)?;
+    if task.source != notion::SOURCE {
+        return Err("this task isn't from Notion".into());
+    }
+    notion::edit(&app, &task, &edits).await
+}
+
+/// The options of the Notion database's select, multi-select and status
+/// properties, by property name.
+#[tauri::command]
+pub async fn notion_options(app: AppHandle) -> CmdResult<BTreeMap<String, Vec<Choice>>> {
+    notion::options(&app).await
+}
+
+/// Checks a task off, or back on. A Notion task is changed in Notion first,
+/// and here only once Notion took it.
+///
+/// Async so the Notion request doesn't run on the main thread.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn toggle_task(app: AppHandle, id: String) -> CmdResult<Task> {
+    let task = get_task(&app, &id)?;
+    if task.source == notion::SOURCE {
+        return notion::set_done(&app, &task, !task.is_done()).await;
+    }
+    let task = app
+        .state::<AppState>()
         .repo
         .lock()
         .unwrap()

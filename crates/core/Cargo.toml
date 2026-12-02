@@ -14,5 +14,6 @@ name = "mascot_core"
 chrono.workspace = true
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde.workspace = true
+serde_json = "1"
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }

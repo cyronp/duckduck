@@ -1,19 +1,27 @@
-//! Notion sync (read-only): the integration token lives in the OS keychain,
-//! the database ids in the settings table. Pulls every 5 minutes, on demand
-//! from the panel or tray, and right after connecting.
+//! Notion sync: the integration token lives in the OS keychain, the database
+//! ids and its last schema in the settings table. Pulls every 5 minutes, on
+//! demand from the panel or tray, and right after connecting. Changes made in
+//! the app (checking off, editing fields) go to Notion first, and the page
+//! Notion sends back is what gets stored.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
-use mascot_notion::{parse_database_id, Client, Error as NotionError, Fetched};
+use chrono::{DateTime, Local, Utc};
+use mascot_core::Task;
+use mascot_notion::{
+    edit_properties, parse_database_id, Choice, Client, Error as NotionError, Fetched, FieldEdit,
+    Schema,
+};
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::{refresh, AppState};
 
 /// `Task::source` of synced tasks.
-const SOURCE: &str = "notion";
+pub const SOURCE: &str = "notion";
 const INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 const KEYRING_SERVICE: &str = "com.taskmascot.desktop";
@@ -22,13 +30,16 @@ const KEYRING_USER: &str = "notion-token";
 const KEY_DATABASE_ID: &str = "notion.database_id";
 const KEY_DATA_SOURCE_ID: &str = "notion.data_source_id";
 const KEY_TITLE: &str = "notion.database_title";
+/// The [`Schema`] of the last sync, as JSON: which properties hold what, and
+/// the options of select and status properties.
+const KEY_SCHEMA: &str = "notion.schema";
 
 /// Emitted with a [`NotionStatus`] whenever it changes.
 pub const NOTION_CHANGED: &str = "notion-changed";
 
 #[derive(Default)]
 pub struct NotionState {
-    /// Held for a whole sync, so two never overlap.
+    /// Held for a whole sync or write, so none of them overlap.
     running: tokio::sync::Mutex<()>,
     last: Mutex<LastSync>,
 }
@@ -38,8 +49,6 @@ struct LastSync {
     syncing: bool,
     at: Option<DateTime<Utc>>,
     error: Option<String>,
-    due_property: Option<String>,
-    done_property: Option<String>,
 }
 
 /// What the panel's Notion view shows.
@@ -56,24 +65,36 @@ pub struct NotionStatus {
 }
 
 pub fn status(app: &AppHandle) -> NotionStatus {
-    let (data_source, title) = {
-        let state = app.state::<AppState>();
-        let repo = state.repo.lock().unwrap();
-        (
-            repo.setting(KEY_DATA_SOURCE_ID).ok().flatten(),
-            repo.setting(KEY_TITLE).ok().flatten(),
-        )
-    };
+    let mapping = stored_schema(app).map(|s| s.mapping);
     let last = app.state::<NotionState>().last.lock().unwrap().clone();
     NotionStatus {
-        connected: data_source.is_some(),
-        database_title: title,
+        connected: setting(app, KEY_DATA_SOURCE_ID).is_some(),
+        database_title: setting(app, KEY_TITLE),
         syncing: last.syncing,
         last_sync: last.at,
         last_error: last.error,
-        due_property: last.due_property,
-        done_property: last.done_property,
+        due_property: mapping.as_ref().and_then(|m| m.due.clone()),
+        done_property: mapping
+            .as_ref()
+            .and_then(|m| m.done_name().map(str::to_owned)),
     }
+}
+
+fn setting(app: &AppHandle, key: &str) -> Option<String> {
+    let state = app.state::<AppState>();
+    let repo = state.repo.lock().unwrap();
+    repo.setting(key).ok().flatten()
+}
+
+fn stored_schema(app: &AppHandle) -> Option<Schema> {
+    serde_json::from_str(&setting(app, KEY_SCHEMA)?).ok()
+}
+
+fn save_schema(app: &AppHandle, schema: &Schema) -> Result<(), String> {
+    let json = serde_json::to_string(schema).map_err(|e| e.to_string())?;
+    let state = app.state::<AppState>();
+    let repo = state.repo.lock().unwrap();
+    repo.set_setting(KEY_SCHEMA, &json).map_err(|e| e.to_string())
 }
 
 fn emit_status(app: &AppHandle) {
@@ -142,7 +163,7 @@ pub async fn disconnect(app: &AppHandle) -> Result<NotionStatus, String> {
     {
         let state = app.state::<AppState>();
         let repo = state.repo.lock().unwrap();
-        for key in [KEY_DATABASE_ID, KEY_DATA_SOURCE_ID, KEY_TITLE] {
+        for key in [KEY_DATABASE_ID, KEY_DATA_SOURCE_ID, KEY_TITLE, KEY_SCHEMA] {
             repo.delete_setting(key).map_err(|e| e.to_string())?;
         }
         repo.delete_source(SOURCE).map_err(|e| e.to_string())?;
@@ -159,12 +180,7 @@ pub async fn sync(app: &AppHandle) -> NotionStatus {
     let notion = app.state::<NotionState>();
     let _running = notion.running.lock().await;
 
-    let data_source = {
-        let state = app.state::<AppState>();
-        let repo = state.repo.lock().unwrap();
-        repo.setting(KEY_DATA_SOURCE_ID).ok().flatten()
-    };
-    let Some(data_source) = data_source else {
+    let Some(data_source) = setting(app, KEY_DATA_SOURCE_ID) else {
         return status(app);
     };
 
@@ -183,32 +199,29 @@ pub async fn sync(app: &AppHandle) -> NotionStatus {
     status(app)
 }
 
-/// Writes fetched tasks; returns the property names they were read from.
-fn store(app: &AppHandle, fetched: Fetched) -> Result<(Option<String>, Option<String>), String> {
-    let state = app.state::<AppState>();
-    state
-        .repo
-        .lock()
-        .unwrap()
-        .sync_source(SOURCE, &fetched.tasks, Utc::now())
-        .map_err(|e| e.to_string())?;
-    Ok((
-        fetched.mapping.due.clone(),
-        fetched.mapping.done_name().map(str::to_owned),
-    ))
+/// Writes fetched tasks and the schema they were read with.
+fn store(app: &AppHandle, fetched: Fetched) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        state
+            .repo
+            .lock()
+            .unwrap()
+            .sync_source(SOURCE, &fetched.tasks, Utc::now())
+            .map_err(|e| e.to_string())?;
+    }
+    save_schema(app, &fetched.schema)
 }
 
-fn finish(app: &AppHandle, result: Result<(Option<String>, Option<String>), String>) {
+fn finish(app: &AppHandle, result: Result<(), String>) {
     {
         let notion = app.state::<NotionState>();
         let mut last = notion.last.lock().unwrap();
         last.syncing = false;
         match result {
-            Ok((due, done)) => {
+            Ok(()) => {
                 last.at = Some(Utc::now());
                 last.error = None;
-                last.due_property = due;
-                last.done_property = done;
             }
             Err(e) => {
                 eprintln!("notion sync failed: {e}");
@@ -218,6 +231,76 @@ fn finish(app: &AppHandle, result: Result<(Option<String>, Option<String>), Stri
     }
     refresh(app);
     emit_status(app);
+}
+
+/// The schema of the last sync, or read from Notion (and kept) if there is
+/// none yet.
+async fn schema(app: &AppHandle, client: &Client, data_source: &str) -> Result<Schema, String> {
+    if let Some(schema) = stored_schema(app) {
+        return Ok(schema);
+    }
+    let schema = client.schema(data_source).await.map_err(|e| e.to_string())?;
+    save_schema(app, &schema)?;
+    Ok(schema)
+}
+
+/// Writes to a synced task's page, then stores the page as Notion sends it
+/// back. `properties` builds the update from the database's schema.
+async fn write(
+    app: &AppHandle,
+    task: &Task,
+    properties: impl FnOnce(&Schema) -> Result<Value, NotionError>,
+) -> Result<Task, String> {
+    let page_id = task
+        .external_id
+        .as_deref()
+        .ok_or("this task has no Notion page")?;
+    // Waits for a running sync: one that read the page before this write
+    // would store its old state afterwards.
+    let notion = app.state::<NotionState>();
+    let _running = notion.running.lock().await;
+
+    let data_source = setting(app, KEY_DATA_SOURCE_ID).ok_or("Notion isn't connected")?;
+    let client = Client::new(load_token()?);
+    let schema = schema(app, &client, &data_source).await?;
+    let update = properties(&schema).map_err(|e| e.to_string())?;
+    let page = client
+        .update_page(page_id, update)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let remote = schema.mapping.to_remote(&page, &Local);
+    let task = {
+        let state = app.state::<AppState>();
+        let repo = state.repo.lock().unwrap();
+        repo.upsert_synced(SOURCE, &remote, Utc::now())
+            .map_err(|e| e.to_string())?
+    };
+    refresh(app);
+    Ok(task)
+}
+
+/// Checks a synced task off in Notion (or back on), then here.
+pub async fn set_done(app: &AppHandle, task: &Task, done: bool) -> Result<Task, String> {
+    write(app, task, |schema| schema.mapping.done_properties(done)).await
+}
+
+/// Saves edited fields of a synced task to Notion, then here.
+pub async fn edit(app: &AppHandle, task: &Task, edits: &[FieldEdit]) -> Result<Task, String> {
+    if edits.is_empty() {
+        return Ok(task.clone());
+    }
+    write(app, task, |_| edit_properties(edits)).await
+}
+
+/// The options of the database's select, multi-select and status
+/// properties, by property name, for the edit form.
+pub async fn options(app: &AppHandle) -> Result<BTreeMap<String, Vec<Choice>>, String> {
+    if let Some(schema) = stored_schema(app) {
+        return Ok(schema.options);
+    }
+    let data_source = setting(app, KEY_DATA_SOURCE_ID).ok_or("Notion isn't connected")?;
+    Ok(schema(app, &Client::new(load_token()?), &data_source).await?.options)
 }
 
 /// Syncs now and then every [`INTERVAL`].

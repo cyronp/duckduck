@@ -18,7 +18,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::list_tasks,
             commands::add_task,
+            commands::update_task,
             commands::toggle_task,
+            commands::edit_notion_task,
+            commands::notion_options,
             commands::delete_task,
             commands::get_mascot_state,
             commands::open_panel,

@@ -608,6 +608,7 @@ dependencies = [
  "chrono",
  "rusqlite",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -4090,6 +4091,7 @@ dependencies = [
  "keyring",
  "notion",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",

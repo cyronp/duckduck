@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use crate::model::{NewTask, RemoteTask, SyncSummary, Task};
 
-/// `source` of tasks created in the app. Tasks from any other source are
-/// read-only here: they change only through [`TaskRepo::sync_source`].
+/// `source` of tasks created in the app. Tasks from any other source change
+/// only through [`TaskRepo::sync_source`] and [`TaskRepo::upsert_synced`]:
+/// edits go to the provider first, and come back from it.
 pub const LOCAL_SOURCE: &str = "local";
 
 #[derive(Debug, thiserror::Error)]
@@ -50,10 +51,20 @@ const MIGRATIONS: &[&str] = &[
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );",
+    // 3: start dates, and a synced task's provider fields (JSON)
+    "ALTER TABLE tasks ADD COLUMN start_at TEXT;
+    ALTER TABLE tasks ADD COLUMN properties TEXT;",
 ];
 
-const COLUMNS: &str =
-    "id, title, notes, due_at, completed_at, created_at, notified_at, source, external_id";
+const COLUMNS: &str = "id, title, notes, due_at, completed_at, created_at, notified_at, source, \
+                       external_id, start_at, properties";
+
+/// Whether [`upsert`] added, changed or left a synced task.
+enum Upsert {
+    Added,
+    Updated,
+    Unchanged,
+}
 
 pub struct TaskRepo {
     conn: Connection,
@@ -115,29 +126,61 @@ impl TaskRepo {
         let task = Task {
             id: Uuid::new_v4().to_string(),
             title: title.to_owned(),
-            notes: new.notes.filter(|n| !n.trim().is_empty()),
+            notes: clean_notes(new.notes),
+            start_at: new.start_at,
             due_at: new.due_at,
             completed_at: None,
             created_at: now,
             notified_at: None,
             source: LOCAL_SOURCE.into(),
             external_id: None,
+            properties: None,
         };
         self.conn.execute(
-            &format!("INSERT INTO tasks ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
+            &format!(
+                "INSERT INTO tasks ({COLUMNS})
+                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, NULL, ?6, NULL, ?7, NULL)"
+            ),
             params![
                 task.id,
                 task.title,
                 task.notes,
                 task.due_at.map(fmt),
-                task.completed_at.map(fmt),
                 fmt(task.created_at),
-                task.notified_at.map(fmt),
                 task.source,
-                task.external_id,
+                task.start_at.map(fmt),
             ],
         )?;
         Ok(task)
+    }
+
+    /// Replaces a local task's title, description and dates. A new due date
+    /// clears `notified_at`, so the new deadline notifies.
+    pub fn update(&self, id: &str, edit: NewTask) -> Result<Task> {
+        let task = self.get(id)?;
+        ensure_local(&task)?;
+        let title = edit.title.trim();
+        if title.is_empty() {
+            return Err(DbError::EmptyTitle);
+        }
+        self.conn.execute(
+            "UPDATE tasks SET
+                title = ?1,
+                notes = ?2,
+                start_at = ?3,
+                due_at = ?4,
+                notified_at = CASE WHEN ?5 THEN NULL ELSE notified_at END
+             WHERE id = ?6",
+            params![
+                title,
+                clean_notes(edit.notes),
+                edit.start_at.map(fmt),
+                edit.due_at.map(fmt),
+                task.due_at != edit.due_at,
+                id,
+            ],
+        )?;
+        self.get(id)
     }
 
     /// Marks a pending task as done at `now`, or a done task as pending again.
@@ -183,62 +226,11 @@ impl TaskRepo {
         let mut summary = SyncSummary::default();
         let tx = self.conn.unchecked_transaction()?;
         {
-            let mut find = tx.prepare(
-                "SELECT id, due_at, completed_at FROM tasks WHERE source = ?1 AND external_id = ?2",
-            )?;
             for task in remote {
-                let existing = find
-                    .query_row(params![source, task.external_id], |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            date_col(row, 1)?,
-                            date_col(row, 2)?,
-                        ))
-                    })
-                    .optional()?;
-                let title = match task.title.trim() {
-                    "" => "Untitled",
-                    t => t,
-                };
-                match existing {
-                    None => {
-                        tx.execute(
-                            &format!(
-                                "INSERT INTO tasks ({COLUMNS})
-                                 VALUES (?1, ?2, NULL, ?3, ?4, ?5, NULL, ?6, ?7)"
-                            ),
-                            params![
-                                Uuid::new_v4().to_string(),
-                                title,
-                                task.due_at.map(fmt),
-                                task.completed_at.map(fmt),
-                                fmt(now),
-                                source,
-                                task.external_id,
-                            ],
-                        )?;
-                        summary.added += 1;
-                    }
-                    Some((id, due_at, completed_at)) => {
-                        let completed_at = task.completed_at.map(|c| completed_at.unwrap_or(c));
-                        let changed = tx.execute(
-                            "UPDATE tasks SET
-                                title = ?1,
-                                due_at = ?2,
-                                completed_at = ?3,
-                                notified_at = CASE WHEN ?4 THEN NULL ELSE notified_at END
-                             WHERE id = ?5
-                               AND (title IS NOT ?1 OR due_at IS NOT ?2 OR completed_at IS NOT ?3)",
-                            params![
-                                title,
-                                task.due_at.map(fmt),
-                                completed_at.map(fmt),
-                                due_at != task.due_at,
-                                id,
-                            ],
-                        )?;
-                        summary.updated += changed as u32;
-                    }
+                match upsert(&tx, source, task, now)? {
+                    Upsert::Added => summary.added += 1,
+                    Upsert::Updated => summary.updated += 1,
+                    Upsert::Unchanged => {}
                 }
             }
 
@@ -260,6 +252,22 @@ impl TaskRepo {
         }
         tx.commit()?;
         Ok(summary)
+    }
+
+    /// Adds or updates one synced task, as its provider reported it after a
+    /// change made from the app. Other tasks of `source` are left alone.
+    pub fn upsert_synced(
+        &self,
+        source: &str,
+        remote: &RemoteTask,
+        now: DateTime<Utc>,
+    ) -> Result<Task> {
+        upsert(&self.conn, source, remote, now)?;
+        Ok(self.conn.query_row(
+            &format!("SELECT {COLUMNS} FROM tasks WHERE source = ?1 AND external_id = ?2"),
+            params![source, remote.external_id],
+            task_from_row,
+        )?)
     }
 
     /// Deletes every task of `source`, e.g. when its provider is disconnected.
@@ -292,6 +300,89 @@ impl TaskRepo {
             .execute("DELETE FROM settings WHERE key = ?1", [key])?;
         Ok(())
     }
+}
+
+/// Adds a synced task, or updates it when anything changed. A changed due
+/// date clears `notified_at`; a task that was already done keeps its local
+/// completion time.
+fn upsert(conn: &Connection, source: &str, task: &RemoteTask, now: DateTime<Utc>) -> Result<Upsert> {
+    let existing = conn
+        .prepare_cached(
+            "SELECT id, due_at, completed_at FROM tasks WHERE source = ?1 AND external_id = ?2",
+        )?
+        .query_row(params![source, task.external_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                date_col(row, 1)?,
+                date_col(row, 2)?,
+            ))
+        })
+        .optional()?;
+    let title = match task.title.trim() {
+        "" => "Untitled",
+        t => t,
+    };
+    let notes = clean_notes(task.notes.clone());
+    let properties = task.properties.as_ref().map(|p| p.to_string());
+    match existing {
+        None => {
+            conn.execute(
+                &format!(
+                    "INSERT INTO tasks ({COLUMNS})
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10)"
+                ),
+                params![
+                    Uuid::new_v4().to_string(),
+                    title,
+                    notes,
+                    task.due_at.map(fmt),
+                    task.completed_at.map(fmt),
+                    fmt(now),
+                    source,
+                    task.external_id,
+                    task.start_at.map(fmt),
+                    properties,
+                ],
+            )?;
+            Ok(Upsert::Added)
+        }
+        Some((id, due_at, completed_at)) => {
+            let completed_at = task.completed_at.map(|c| completed_at.unwrap_or(c));
+            let changed = conn.execute(
+                "UPDATE tasks SET
+                    title = ?1,
+                    notes = ?2,
+                    start_at = ?3,
+                    due_at = ?4,
+                    completed_at = ?5,
+                    properties = ?6,
+                    notified_at = CASE WHEN ?7 THEN NULL ELSE notified_at END
+                 WHERE id = ?8
+                   AND (title IS NOT ?1 OR notes IS NOT ?2 OR start_at IS NOT ?3
+                        OR due_at IS NOT ?4 OR completed_at IS NOT ?5 OR properties IS NOT ?6)",
+                params![
+                    title,
+                    notes,
+                    task.start_at.map(fmt),
+                    task.due_at.map(fmt),
+                    completed_at.map(fmt),
+                    properties,
+                    due_at != task.due_at,
+                    id,
+                ],
+            )?;
+            Ok(if changed > 0 {
+                Upsert::Updated
+            } else {
+                Upsert::Unchanged
+            })
+        }
+    }
+}
+
+/// A description with only whitespace is no description.
+fn clean_notes(notes: Option<String>) -> Option<String> {
+    notes.filter(|n| !n.trim().is_empty())
 }
 
 fn ensure_local(task: &Task) -> Result<()> {
@@ -340,6 +431,12 @@ fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
         notified_at: date_col(row, 6)?,
         source: row.get(7)?,
         external_id: row.get(8)?,
+        start_at: date_col(row, 9)?,
+        properties: row
+            .get::<_, Option<String>>(10)?
+            .map(|text| serde_json::from_str(&text))
+            .transpose()
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(10, Type::Text, Box::new(e)))?,
     })
 }
 
@@ -368,6 +465,7 @@ mod tests {
                 NewTask {
                     title: "  Q4 Report ".into(),
                     notes: None,
+                    start_at: None,
                     due_at: Some(due),
                 },
                 now(),
@@ -420,8 +518,11 @@ mod tests {
         RemoteTask {
             external_id: id.into(),
             title: title.into(),
+            notes: None,
+            start_at: None,
             due_at: None,
             completed_at: None,
+            properties: None,
         }
     }
 
@@ -508,6 +609,58 @@ mod tests {
         assert!(matches!(repo.delete(&id), Err(DbError::ReadOnly(_))));
         assert_eq!(repo.delete_source("notion").unwrap(), 1);
         assert!(repo.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn upsert_synced_changes_one_task() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        repo.sync_source("notion", &[remote("a", "A"), remote("b", "B")], now())
+            .unwrap();
+        let edited = RemoteTask {
+            notes: Some("details".into()),
+            start_at: Some(now()),
+            completed_at: Some(now()),
+            properties: Some(serde_json::json!([{ "name": "Tags" }])),
+            ..remote("a", "A2")
+        };
+        let task = repo.upsert_synced("notion", &edited, now()).unwrap();
+        assert_eq!(task.title, "A2");
+        assert_eq!(task.notes.as_deref(), Some("details"));
+        assert_eq!((task.start_at, task.completed_at), (Some(now()), Some(now())));
+        assert_eq!(task.properties, edited.properties);
+        // "b" isn't in the upsert, and stays.
+        assert_eq!(by_external(&repo, "b").title, "B");
+
+        let added = repo.upsert_synced("notion", &remote("c", "C"), now()).unwrap();
+        assert_eq!((added.source.as_str(), added.title.as_str()), ("notion", "C"));
+    }
+
+    #[test]
+    fn update_edits_local_tasks_only() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        let due = now() + chrono::Duration::hours(1);
+        let t = repo
+            .add(NewTask { due_at: Some(due), ..new_task("a") }, now())
+            .unwrap();
+        repo.mark_notified(&t.id, now()).unwrap();
+
+        let edit = |title: &str, due_at| NewTask {
+            title: title.into(),
+            notes: Some("  ".into()),
+            start_at: Some(now()),
+            due_at,
+        };
+        // Same due date: still notified. Blank notes are dropped.
+        let same = repo.update(&t.id, edit(" b ", Some(due))).unwrap();
+        assert_eq!((same.title.as_str(), same.notes, same.start_at), ("b", None, Some(now())));
+        assert_eq!(same.notified_at, Some(now()));
+        let moved = repo.update(&t.id, edit("b", Some(due + chrono::Duration::hours(1)))).unwrap();
+        assert_eq!(moved.notified_at, None);
+        assert!(matches!(repo.update(&t.id, edit(" ", None)), Err(DbError::EmptyTitle)));
+
+        repo.sync_source("notion", &[remote("x", "X")], now()).unwrap();
+        let synced = by_external(&repo, "x").id;
+        assert!(matches!(repo.update(&synced, edit("Y", None)), Err(DbError::ReadOnly(_))));
     }
 
     #[test]

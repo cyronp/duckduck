@@ -1,9 +1,10 @@
-//! Read-only Notion client: finds a database's task properties and pulls its
-//! pages as [`RemoteTask`]s.
+//! Notion client: finds a database's task properties, pulls its pages as
+//! [`RemoteTask`]s and writes edits made in the app back to their pages.
 //!
 //! Auth is an internal integration's secret, sent as a bearer token. The
 //! database must be shared with the integration (••• → Connections).
 
+pub mod fields;
 pub mod mapping;
 
 use std::collections::BTreeMap;
@@ -14,8 +15,9 @@ use reqwest::{Method, RequestBuilder, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
 
-pub use mapping::{Done, Mapping};
-use mapping::{Page, PropertySchema};
+pub use fields::{edit_properties, Choice, DateRange, Field, FieldEdit, FieldValue, Role};
+pub use mapping::{Done, Mapping, Page, Schema};
+use mapping::PropertySchema;
 
 const BASE_URL: &str = "https://api.notion.com/v1";
 /// Pinned API version. Newer versions (2026-12-01 on) return only the title
@@ -31,6 +33,8 @@ pub enum Error {
     Unauthorized,
     #[error("Notion can't find that database: in Notion, open it, then ••• → Connections → add your integration")]
     NotFound,
+    #[error("Notion won't let the integration change that page: in your integration's settings, allow it to update content")]
+    Forbidden,
     #[error("Notion is limiting requests; try again in a minute")]
     RateLimited,
     #[error("Notion error ({status}): {message}")]
@@ -41,6 +45,15 @@ pub enum Error {
     NoDataSource,
     #[error("that database has no title property")]
     NoTitle,
+    #[error("that database has no checkbox or status to mark tasks done with")]
+    NoDoneProperty,
+    #[error("the \"{property}\" property has no option in its {group} group")]
+    NoStatusOption {
+        property: String,
+        group: &'static str,
+    },
+    #[error("\"{0}\" can't be changed from the app; change it in Notion")]
+    NotEditable(String),
     #[error("unexpected response from Notion: {0}")]
     Decode(#[from] serde_json::Error),
 }
@@ -56,10 +69,10 @@ pub struct Database {
     pub data_source_id: String,
 }
 
-/// The tasks of one data source and the properties they were read from.
+/// The tasks of one data source and the schema they were read with.
 #[derive(Debug, Clone)]
 pub struct Fetched {
-    pub mapping: Mapping,
+    pub schema: Schema,
     pub tasks: Vec<RemoteTask>,
 }
 
@@ -92,6 +105,7 @@ impl Client {
         }
         Err(match status {
             StatusCode::UNAUTHORIZED => Error::Unauthorized,
+            StatusCode::FORBIDDEN => Error::Forbidden,
             StatusCode::NOT_FOUND => Error::NotFound,
             StatusCode::TOO_MANY_REQUESTS => Error::RateLimited,
             _ => Error::Api {
@@ -143,13 +157,22 @@ impl Client {
         })
     }
 
+    /// Reads the data source's schema: its task properties and options.
+    pub async fn schema(&self, data_source_id: &str) -> Result<Schema> {
+        #[derive(Deserialize)]
+        struct Raw {
+            properties: BTreeMap<String, PropertySchema>,
+        }
+
+        let raw: Raw = self
+            .send(self.request(Method::GET, &format!("/data_sources/{data_source_id}")))
+            .await?;
+        Schema::detect(&raw.properties).ok_or(Error::NoTitle)
+    }
+
     /// Reads the data source's schema, then every page that is pending or was
     /// edited in the last week (see [`Mapping::query_filter`]).
     pub async fn fetch_tasks(&self, data_source_id: &str) -> Result<Fetched> {
-        #[derive(Deserialize)]
-        struct Schema {
-            properties: BTreeMap<String, PropertySchema>,
-        }
         #[derive(Deserialize)]
         struct QueryPage {
             results: Vec<Value>,
@@ -157,10 +180,8 @@ impl Client {
             next_cursor: Option<String>,
         }
 
-        let schema: Schema = self
-            .send(self.request(Method::GET, &format!("/data_sources/{data_source_id}")))
-            .await?;
-        let mapping = Mapping::detect(&schema.properties).ok_or(Error::NoTitle)?;
+        let schema = self.schema(data_source_id).await?;
+        let mapping = &schema.mapping;
 
         let path = format!("/data_sources/{data_source_id}/query");
         let mut tasks = Vec::new();
@@ -189,7 +210,19 @@ impl Client {
                 _ => break,
             }
         }
-        Ok(Fetched { mapping, tasks })
+        Ok(Fetched { schema, tasks })
+    }
+
+    /// Writes `properties` (from [`Mapping::done_properties`] or
+    /// [`edit_properties`]) to a page and returns the page as it is now.
+    /// Needs the integration's "Update content" capability.
+    pub async fn update_page(&self, page_id: &str, properties: Value) -> Result<Page> {
+        let body = json!({ "properties": properties });
+        self.send(
+            self.request(Method::PATCH, &format!("/pages/{page_id}"))
+                .json(&body),
+        )
+        .await
     }
 }
 

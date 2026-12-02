@@ -1,6 +1,6 @@
 [package]
 name = "notion"
-description = "Read-only Notion client: pulls a database's pages as Task Mascot tasks."
+description = "Notion client: pulls a database's pages as Task Mascot tasks and checks them off."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

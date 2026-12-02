@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Connects a Notion database (read-only sync), or shows the connection's
-  // state with "Sync now" and "Disconnect".
+  // Connects a Notion database (pulled in; changes made in the app are written
+  // back), or shows the connection's state with "Sync now" and "Disconnect".
   import { onMount } from 'svelte';
   import * as api from '../lib/api';
   import { timeAgo } from '../lib/time';
@@ -51,8 +51,8 @@
 {#if status?.connected}
   <div class="body">
     <p>
-      Pulling tasks from <strong>{status.database_title}</strong> every 5 minutes. They're read-only
-      here: edit or check them off in Notion.
+      Pulling tasks from <strong>{status.database_title}</strong> every 5 minutes. Checking one off
+      or editing it here saves the change to Notion too.
     </p>
     <dl>
       <dt>Due date</dt>
