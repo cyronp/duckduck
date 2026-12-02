@@ -18,6 +18,8 @@
   let error = $state<string | null>(null);
   let speakTimer: ReturnType<typeof setTimeout> | undefined;
   let wanderer: Wanderer | undefined;
+  /** How far left of the bottom-right corner the duck may wander, in logical px. */
+  const ROAM = 240;
 
   const mood = $derived(mascot?.mood ?? 'happy');
   const pending = $derived(mascot?.stats.pending ?? 0);
@@ -95,11 +97,12 @@
     api
       .getStage()
       .then((stage) => {
+        const right = Math.max(0, stage.width - stage.widget_width);
         wanderer = createWanderer({
           move: api.moveWidget,
           onPose: (p) => (pose = p),
           mood: () => mood,
-          range: { min: 0, max: Math.max(0, stage.width - stage.widget_width) },
+          range: { min: Math.max(0, right - ROAM), max: right },
           x: stage.x,
         });
         wanderer.setPaused(expanded || hovered);

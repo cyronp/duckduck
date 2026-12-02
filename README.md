@@ -29,7 +29,8 @@ The npm script uses the same CLI from `node_modules`, which skips that compile s
 
 On launch the duck drops in at the bottom-right corner, standing on the
 taskbar, and stays on top of other windows. It wanders around on its own:
-walking along the taskbar, sitting, plopping down for a rest, quacking and
+pottering back and forth in the bottom-right corner (a 240 px strip, so it
+never strays toward the middle of the screen), sitting, plopping down for a rest, quacking and
 hopping, flapping its wings, looking around. The chatbox above it follows
 wherever it goes.
 
