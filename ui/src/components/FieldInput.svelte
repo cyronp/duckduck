@@ -3,6 +3,7 @@
   import type { Choice, Field } from '../lib/api';
   import { chipStyle, choicesFor, type Draft } from '../lib/fields';
   import { isDayOnly } from '../lib/time';
+  import { t } from '../lib/i18n.svelte';
 
   let {
     field,
@@ -80,22 +81,22 @@
         onclick={() => toggleOption(choice.id)}>{choice.name}</button
       >
     {:else}
-      <span class="hint">No options yet: add some in Notion.</span>
+      <span class="hint">{t('field.noOptions')}</span>
     {/each}
   </div>
 {:else if field.type === 'date'}
   <div class="date">
     {#if draft.time}
       <input {id} type="datetime-local" bind:value={draft.start} />
-      {#if draft.range}<input type="datetime-local" bind:value={draft.end} aria-label="{field.name} end" />{/if}
+      {#if draft.range}<input type="datetime-local" bind:value={draft.end} aria-label={t('field.end', { name: field.name })} />{/if}
     {:else}
       <input {id} type="date" bind:value={draft.start} />
-      {#if draft.range}<input type="date" bind:value={draft.end} aria-label="{field.name} end" />{/if}
+      {#if draft.range}<input type="date" bind:value={draft.end} aria-label={t('field.end', { name: field.name })} />{/if}
     {/if}
     <div class="date-options">
-      <label><input type="checkbox" checked={draft.time} onchange={(e) => setTime(e.currentTarget.checked)} /> Time</label>
-      <label><input type="checkbox" bind:checked={draft.range} /> End date</label>
-      {#if draft.start}<button type="button" class="link" onclick={clearDate}>Clear</button>{/if}
+      <label><input type="checkbox" checked={draft.time} onchange={(e) => setTime(e.currentTarget.checked)} /> {t('field.time')}</label>
+      <label><input type="checkbox" bind:checked={draft.range} /> {t('field.endDate')}</label>
+      {#if draft.start}<button type="button" class="link" onclick={clearDate}>{t('field.clear')}</button>{/if}
     </div>
   </div>
 {/if}

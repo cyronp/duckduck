@@ -6,6 +6,7 @@
   import { fromDraft, sortFields, toDraft } from '../lib/fields';
   import FieldInput from './FieldInput.svelte';
   import NotionIcon from './NotionIcon.svelte';
+  import { t } from '../lib/i18n.svelte';
 
   let {
     task,
@@ -55,7 +56,7 @@
 </script>
 
 <header>
-  <h2><NotionIcon size={16} /> Edit task</h2>
+  <h2><NotionIcon size={16} /> {t('form.edit')}</h2>
 </header>
 
 <form class="form" onsubmit={submit}>
@@ -66,14 +67,14 @@
         <FieldInput {field} bind:draft={drafts[i]} options={options[field.name]} id="field-{i}" />
       </div>
     {:else}
-      <p class="hint">Nothing here can be edited from the app.</p>
+      <p class="hint">{t('form.nothingEditable')}</p>
     {/each}
   </div>
   {#if error}<p class="error">{error}</p>{/if}
   <div class="actions">
-    <span class="hint">Saved to Notion</span>
-    <button type="button" class="btn quiet" onclick={onCancel}>Cancel</button>
-    <button type="submit" class="btn" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    <span class="hint">{t('form.savedToNotion')}</span>
+    <button type="button" class="btn quiet" onclick={onCancel}>{t('common.cancel')}</button>
+    <button type="submit" class="btn" disabled={busy}>{busy ? t('common.saving') : t('common.save')}</button>
   </div>
 </form>
 

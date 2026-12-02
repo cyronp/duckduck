@@ -6,6 +6,7 @@
   import Mascot from './components/Mascot.svelte';
   import SpeechBubble from './components/SpeechBubble.svelte';
   import * as api from './lib/api';
+  import { t } from './lib/i18n.svelte';
   import { createDrag } from './lib/drag';
   import { createWanderer, type Pose, type Wanderer } from './lib/wander';
 
@@ -164,9 +165,9 @@
     <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
       <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
         <button class="tasks-btn" onclick={openTasks}>
-          Tasks
+          {t('duck.tasks')}
           <span class="count">{pending}</span>
-          {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
+          {#if overdue > 0}<span class="count late" title={t('duck.overdue', { n: overdue })}>{overdue}!</span>{/if}
         </button>
       </SpeechBubble>
     </div>

@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import type { Task, TaskInput } from '../lib/api';
   import { fromLocalInput, toLocalInput } from '../lib/time';
+  import { t } from '../lib/i18n.svelte';
 
   let {
     task = null,
@@ -44,32 +45,32 @@
 </script>
 
 <header>
-  <h2>{initial ? 'Edit task' : 'New task'}</h2>
+  <h2>{initial ? t('form.edit') : t('form.new')}</h2>
 </header>
 
 <form class="form" onsubmit={submit}>
   <div class="fields">
     <label>
-      What needs doing?
-      <input bind:this={titleInput} bind:value={title} maxlength="200" placeholder="Feed the duck…" />
+      {t('form.title')}
+      <input bind:this={titleInput} bind:value={title} maxlength="200" placeholder={t('form.titlePlaceholder')} />
     </label>
     <label>
-      <span>Description <span class="hint">(optional)</span></span>
-      <textarea bind:value={notes} rows="3" placeholder="Details, links, steps…"></textarea>
+      <span>{t('form.description')} <span class="hint">{t('common.optional')}</span></span>
+      <textarea bind:value={notes} rows="3" placeholder={t('form.descriptionPlaceholder')}></textarea>
     </label>
     <label>
-      <span>Start <span class="hint">(optional)</span></span>
+      <span>{t('form.start')} <span class="hint">{t('common.optional')}</span></span>
       <input type="datetime-local" bind:value={start} />
     </label>
     <label>
-      <span>Due <span class="hint">(optional)</span></span>
+      <span>{t('form.due')} <span class="hint">{t('common.optional')}</span></span>
       <input type="datetime-local" bind:value={due} />
     </label>
   </div>
   <div class="actions">
-    <button type="button" class="btn quiet" onclick={onCancel}>Cancel</button>
+    <button type="button" class="btn quiet" onclick={onCancel}>{t('common.cancel')}</button>
     <button type="submit" class="btn" disabled={!title.trim() || busy}>
-      {initial ? (busy ? 'Saving…' : 'Save') : 'Add task'}
+      {initial ? (busy ? t('common.saving') : t('common.save')) : t('form.add')}
     </button>
   </div>
 </form>

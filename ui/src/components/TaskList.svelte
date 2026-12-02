@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isSynced, type Task } from '../lib/api';
   import NotionIcon from './NotionIcon.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { relativeDue } from '../lib/time';
 
   let {
@@ -36,7 +37,7 @@
 </script>
 
 {#if tasks.length === 0}
-  <p class="empty">No tasks yet. Quack!</p>
+  <p class="empty">{t('list.empty')}</p>
 {:else}
   <ul>
     {#each tasks as task (task.id)}
@@ -50,8 +51,13 @@
           checked={done}
           disabled={busy.has(task.id)}
           onchange={(event) => toggle(event, task)}
-          title={synced ? `Mark as ${done ? 'not done' : 'done'} in Notion too` : undefined}
-          aria-label="Mark “{task.title}” as {done ? 'not done' : 'done'}{synced ? ' in Notion' : ''}"
+          title={synced ? t(done ? 'list.notDoneNotionToo' : 'list.doneNotionToo') : undefined}
+          aria-label={t(
+            synced
+              ? done ? 'list.markNotDoneNotion' : 'list.markDoneNotion'
+              : done ? 'list.markNotDone' : 'list.markDone',
+            { title: task.title },
+          )}
         />
         <span class="title" title={task.title}>{task.title}</span>
         {#if due}
@@ -61,8 +67,8 @@
           <button
             class="icon source"
             onclick={() => onOpen(task.id)}
-            title="Open in Notion"
-            aria-label="Open “{task.title}” in Notion"
+            title={t('detail.openNotion')}
+            aria-label={t('list.openNotion', { title: task.title })}
           >
             <NotionIcon />
           </button>
@@ -70,8 +76,8 @@
         <button
           class="icon detail"
           onclick={() => onDetail(task.id)}
-          title="Details"
-          aria-label="Show details of “{task.title}”"
+          title={t('list.details')}
+          aria-label={t('list.detailsOf', { title: task.title })}
         >
           <!-- A pixel chevron. -->
           <svg width="8" height="14" viewBox="0 0 4 7" shape-rendering="crispEdges" aria-hidden="true">

@@ -1,6 +1,7 @@
 // Helpers for a task's details: its status badge, Notion's option colors,
 // which of a Notion task's fields go where, and editing them.
 import type { Choice, Field, Role, Task } from './api';
+import { t } from './i18n.svelte';
 import { inputToNotion, isDayOnly, notionToInput, relativeDue } from './time';
 
 /** Notion's option colors, as [background, text], toned for the pixel cards. */
@@ -37,13 +38,13 @@ export function statusBadge(task: Task, now: number): Badge {
   if (status?.type === 'status' && status.option) {
     return { label: status.option.name, color: status.option.color };
   }
-  if (task.completed_at) return { label: 'Done', color: 'green' };
+  if (task.completed_at) return { label: t('status.done'), color: 'green' };
   if (task.due_at) {
     const { tone } = relativeDue(task.due_at, now);
-    if (tone === 'overdue') return { label: 'Overdue', color: 'red' };
-    if (tone === 'soon') return { label: 'Due soon', color: 'orange' };
+    if (tone === 'overdue') return { label: t('status.overdue'), color: 'red' };
+    if (tone === 'soon') return { label: t('status.dueSoon'), color: 'orange' };
   }
-  return { label: 'To do', color: 'default' };
+  return { label: t('status.todo'), color: 'default' };
 }
 
 export function byRole(task: Task, role: Role): Field | undefined {
@@ -144,7 +145,7 @@ export function fromDraft(field: Field, draft: Draft, options: Choice[]): Field 
     case 'number': {
       const text = draft.text.trim().replace(',', '.');
       const number = text === '' ? null : Number(text);
-      if (number !== null && !Number.isFinite(number)) throw new Error(`“${field.name}” must be a number`);
+      if (number !== null && !Number.isFinite(number)) throw new Error(t('field.notANumber', { name: field.name }));
       return { ...field, number };
     }
     case 'select':
