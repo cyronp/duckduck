@@ -6,7 +6,7 @@ around with what it has to say about what's coming up or overdue, and its mood
 follows the state of your list. Press **Tasks** and your list opens on a card above
 it, with an **+ Add task** button that switches the card to a new-task form.
 
-This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
+This is the **MVP**: local tasks plus a read-only Notion sync, template speech, a pixel duck drawn in SVG.
 
 ## Run it
 
@@ -44,16 +44,44 @@ wherever it goes.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
-  **Show duck** and **Quit**.
+  **Show duck**, **Sync Notion** and **Quit**.
 
 Tasks are stored in `%APPDATA%\com.taskmascot.desktop\tasks.db`.
+
+### Notion (read-only)
+
+The Notion button in the task card's header connects a Notion database:
+
+1. Create an internal integration at notion.so/profile/integrations and copy its secret.
+2. In the database, **•••** → **Connections** → add the integration.
+3. Paste the secret and the database's link, then **Connect**.
+
+Its pages show up as tasks with the Notion icon. They are pulled at startup,
+every 5 minutes, and on **Sync now** or the tray's **Sync Notion**. In the app
+they're read-only: rename, reschedule or check them off in Notion. The
+properties are picked automatically:
+
+- **Title:** the database's title property.
+- **Due date:** a date property named *Due*, *Due date*, *Deadline* or *Date*,
+  else the first date property. A date without a time is due at 23:59 that day.
+- **Done:** a checkbox named *Done* or *Completed*, else a status property
+  (done = an option in its *Complete* group), else any checkbox.
+
+Pending pages are synced, plus pages edited in the last week, so recently
+finished tasks still count for the duck. The secret is kept in Windows
+Credential Manager. **Disconnect** deletes it and removes the synced tasks
+from the app (the pages in Notion stay).
 
 ## Layout
 
 ```
 crates/core/      domain logic, no Tauri dependency (package `core`, lib `mascot_core`)
-  model.rs        Task, NewTask, Stats
-  db.rs           TaskRepo (rusqlite, bundled SQLite) + PRAGMA user_version migrations
+  model.rs        Task, NewTask, RemoteTask, Stats
+  db.rs           TaskRepo (rusqlite, bundled SQLite) + PRAGMA user_version migrations,
+                  sync_source (upsert + prune synced tasks), settings table
+crates/notion/    read-only Notion API client (package `notion`, lib `mascot_notion`)
+  lib.rs          Client: database lookup, paginated data source query; parse_database_id
+  mapping.rs      picks title/due/done properties, builds the query filter, page → RemoteTask
   stats.rs        compute_stats, next_task, tasks_to_notify, display_order (pure, take `now`)
   mood.rs         Mood, compute_mood, MoodTracker (hysteresis)
   speech.rs       SpeechGenerator trait + TemplateSpeech
@@ -64,12 +92,14 @@ src-tauri/
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
   commands.rs     task commands, get_mascot_state, open_panel, close_panel, close_widget, get_stage, move_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
+  notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
   src/lib/duck.ts pixel duck sprites: side-view body, legs, per-mood faces, poses
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
-  src/components/ Mascot (renders the duck), SpeechBubble (the following chatbox), AddTask, TaskList
+  src/components/ Mascot (renders the duck), SpeechBubble (the following chatbox), AddTask, TaskList,
+                  NotionSettings (connect / sync / disconnect), NotionIcon
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,

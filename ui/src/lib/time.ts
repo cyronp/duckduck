@@ -9,6 +9,12 @@ function span(mins: number): string {
   return `${Math.floor(mins / (24 * 60))} d`;
 }
 
+/** "just now", "5 min ago", "2 h ago", ... for a past time. */
+export function timeAgo(iso: string, now: number): string {
+  const mins = Math.round(Math.max(0, now - Date.parse(iso)) / MIN);
+  return mins < 1 ? 'just now' : `${span(mins)} ago`;
+}
+
 /** "in 40 min", "2 h overdue", ... relative to `now` (ms since epoch). */
 export function relativeDue(dueIso: string, now: number): { text: string; tone: Tone } {
   const diff = Date.parse(dueIso) - now;

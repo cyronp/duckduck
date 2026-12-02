@@ -3,11 +3,13 @@
   // chatbox (Rust places it). Shows the list, or the new-task form.
   import { onMount } from 'svelte';
   import AddTask from './components/AddTask.svelte';
+  import NotionIcon from './components/NotionIcon.svelte';
+  import NotionSettings from './components/NotionSettings.svelte';
   import TaskList from './components/TaskList.svelte';
   import * as api from './lib/api';
 
   let tasks = $state<api.Task[]>([]);
-  let view = $state<'list' | 'add'>('list');
+  let view = $state<'list' | 'add' | 'notion'>('list');
   let now = $state(Date.now());
   let error = $state<string | null>(null);
 
@@ -41,7 +43,7 @@
   // Esc steps back from the form to the list, then closes the panel.
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
-    if (view === 'add') view = 'list';
+    if (view !== 'list') view = 'list';
     else run(api.closePanel);
   }
 
@@ -68,10 +70,22 @@
   <section class="panel pixel-box">
     {#if view === 'add'}
       <AddTask onAdd={addTask} onCancel={() => (view = 'list')} />
+    {:else if view === 'notion'}
+      <NotionSettings {now} onBack={() => (view = 'list')} />
     {:else}
       <header>
         <h2>Tasks</h2>
-        <button class="btn add-btn" onclick={() => (view = 'add')}>+ Add task</button>
+        <div class="header-actions">
+          <button
+            class="btn quiet icon-btn"
+            onclick={() => (view = 'notion')}
+            title="Notion sync"
+            aria-label="Notion sync"
+          >
+            <NotionIcon size={16} />
+          </button>
+          <button class="btn add-btn" onclick={() => (view = 'add')}>+ Add task</button>
+        </div>
       </header>
       <TaskList
         {tasks}
@@ -115,9 +129,18 @@
     font-weight: 600;
     text-transform: uppercase;
   }
+  .header-actions {
+    display: flex;
+    gap: 10px;
+  }
   .add-btn {
     font-size: 13px;
     padding: 2px 10px;
+  }
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    padding: 2px 6px;
   }
   .error {
     flex-shrink: 0;

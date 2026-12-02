@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Task } from '../lib/api';
+  import { isSynced, type Task } from '../lib/api';
+  import NotionIcon from './NotionIcon.svelte';
   import { relativeDue } from '../lib/time';
 
   let {
@@ -26,18 +27,37 @@
     {#each tasks as task (task.id)}
       {@const done = task.completed_at !== null}
       {@const due = !done && task.due_at ? relativeDue(task.due_at, now) : null}
+      {@const synced = isSynced(task)}
       <li class:done>
-        <input
-          type="checkbox"
-          checked={done}
-          onchange={() => onToggle(task.id)}
-          aria-label="Mark “{task.title}” as {done ? 'not done' : 'done'}"
-        />
+        {#if synced}
+          <!-- Synced tasks are read-only: they're checked off in Notion. -->
+          <input
+            type="checkbox"
+            checked={done}
+            disabled
+            title="Check this off in Notion"
+            aria-label="“{task.title}” is {done ? 'done' : 'not done'} in Notion"
+          />
+        {:else}
+          <input
+            type="checkbox"
+            checked={done}
+            onchange={() => onToggle(task.id)}
+            aria-label="Mark “{task.title}” as {done ? 'not done' : 'done'}"
+          />
+        {/if}
         <span class="title" title={task.title}>{task.title}</span>
+        {#if task.source === 'notion'}
+          <NotionIcon title="From Notion" />
+        {/if}
         {#if due}
           <span class="due {due.tone}">{due.text}</span>
         {/if}
-        <button class="delete" onclick={() => onDelete(task.id)} aria-label="Delete “{task.title}”">x</button>
+        {#if synced}
+          <span class="delete-spacer"></span>
+        {:else}
+          <button class="delete" onclick={() => onDelete(task.id)} aria-label="Delete “{task.title}”">x</button>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -91,6 +111,10 @@
   input[type='checkbox']:checked {
     background: #7fdc85 var(--check) center / 12px no-repeat;
   }
+  input[type='checkbox']:disabled {
+    cursor: default;
+    box-shadow: inset 0 0 0 2px var(--muted);
+  }
 
   .due {
     flex-shrink: 0;
@@ -106,6 +130,11 @@
   .due.overdue {
     background: #ffb3aa;
     color: #8f1d14;
+  }
+  /* Keeps due badges aligned on rows without a delete button. */
+  .delete-spacer {
+    flex-shrink: 0;
+    width: 20px;
   }
   .delete {
     flex-shrink: 0;

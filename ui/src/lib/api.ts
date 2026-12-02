@@ -62,6 +62,35 @@ export const onPanelChanged = (cb: (open: boolean) => void): Promise<UnlistenFn>
 /** Closes the widget; the app keeps running in the tray. */
 export const closeWidget = () => invoke<void>('close_widget');
 
+/** Tasks from another source than `local` are read-only in the app. */
+export const isSynced = (task: Task) => task.source !== 'local';
+
+export interface NotionStatus {
+  connected: boolean;
+  database_title: string | null;
+  syncing: boolean;
+  /** RFC 3339, UTC. */
+  last_sync: string | null;
+  last_error: string | null;
+  /** The properties the last sync read due dates and "done" from. */
+  due_property: string | null;
+  done_property: string | null;
+}
+
+export const notionStatus = () => invoke<NotionStatus>('notion_status');
+
+/** `database` is a link to the Notion database, or its id. Syncs once connected. */
+export const connectNotion = (token: string, database: string) =>
+  invoke<NotionStatus>('connect_notion', { token, database });
+
+export const disconnectNotion = () => invoke<NotionStatus>('disconnect_notion');
+
+export const syncNotion = () => invoke<NotionStatus>('sync_notion');
+
+/** Fires whenever the Notion status changes (sync start and end, connect, disconnect). */
+export const onNotionChanged = (cb: (status: NotionStatus) => void): Promise<UnlistenFn> =>
+  listen<NotionStatus>('notion-changed', (event) => cb(event.payload));
+
 export interface Stage {
   /** Width of the work area the duck can walk along, in logical px. */
   width: number;

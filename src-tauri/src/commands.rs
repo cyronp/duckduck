@@ -7,6 +7,7 @@ use chrono::{DateTime, Local, Utc};
 use mascot_core::{display_order, NewTask, Task};
 use tauri::{AppHandle, State};
 
+use crate::notion::{self, NotionStatus};
 use crate::state::{refresh, AppState, MascotState};
 use crate::window;
 
@@ -93,6 +94,34 @@ pub fn close_panel(app: AppHandle) {
 #[tauri::command]
 pub fn close_widget(window: tauri::WebviewWindow) {
     window::close(&window);
+}
+
+#[tauri::command]
+pub fn notion_status(app: AppHandle) -> NotionStatus {
+    notion::status(&app)
+}
+
+/// Checks the integration secret and database link, saves them and syncs.
+/// `database` is a link to the database or its id.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn connect_notion(
+    app: AppHandle,
+    token: String,
+    database: String,
+) -> CmdResult<NotionStatus> {
+    notion::connect(&app, &token, &database).await
+}
+
+/// Forgets the token and removes the synced tasks.
+#[tauri::command]
+pub async fn disconnect_notion(app: AppHandle) -> CmdResult<NotionStatus> {
+    notion::disconnect(&app).await
+}
+
+/// Syncs now. A failure is reported in the returned status's `last_error`.
+#[tauri::command]
+pub async fn sync_notion(app: AppHandle) -> NotionStatus {
+    notion::sync(&app).await
 }
 
 /// Work-area width and the widget's current spot, so the page can plan walks.
