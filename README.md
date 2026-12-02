@@ -3,8 +3,8 @@
 A Windows desktop widget: a little yellow pixel-art duck that wanders along
 the top of your taskbar and keeps an eye on your tasks. A chatbox follows it
 around with what it has to say about what's coming up or overdue, and its mood
-follows the state of your list. Press **Tasks** and your tasks open on floating
-cards above it.
+follows the state of your list. Press **Tasks** and your list opens on a card above
+it, with an **+ Add task** button that switches the card to a new-task form.
 
 This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
 
@@ -37,9 +37,10 @@ wherever it goes.
 - **Point at the duck or its chatbox** and it sits down to listen. **Click the
   duck** and it quacks.
 
-- **Tasks** (in the chatbox) expands the widget upward to show the new-task
-  form and the list. The duck stays put while it's open. **Hide** or `Esc`
-  collapses it again.
+- **Tasks** (in the chatbox) expands the widget upward to show your list.
+  **+ Add task** swaps it for a form (title and an optional due date); adding
+  or **Cancel** brings the list back. The duck stays put while it's open.
+  `Esc` leaves the form, and **Hide** or `Esc` on the list collapses it again.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
@@ -135,8 +136,8 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   `no_redirection_bitmap` avoids a white flash. Only the duck and the pixel cards
   are drawn. The window is still a rectangle for input, so clicks on the
   see-through gaps go to the widget, not to what's behind it. When the panel is
-  open, the cards stack up from the duck so a short list leaves the empty space
-  at the top.
+  open, the task card sits just above the chatbox, so a short list leaves the
+  empty space at the top.
 - **Pixel style.** The duck is an original 24×21 side-view sprite in the
   chunky-outline style of classic pixel ducks, hand-drawn as character grids in
   `ui/src/lib/duck.ts`. It has two walking leg frames, a raised-wing frame, an

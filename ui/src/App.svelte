@@ -10,6 +10,8 @@
   let tasks = $state<api.Task[]>([]);
   let mascot = $state<api.MascotState | null>(null);
   let expanded = $state(false);
+  /** What the open task panel shows: the list, or the new-task form. */
+  let view = $state<'list' | 'add'>('list');
   let hovered = $state(false);
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   let speaking = $state(false);
@@ -47,12 +49,20 @@
   }
 
   // Mutations emit `tasks-changed`, which triggers `refresh`.
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     try {
       await action();
+      return true;
     } catch (e) {
       error = String(e);
+      return false;
     }
+  }
+
+  async function addTask(title: string, dueAt: string | null) {
+    const ok = await run(() => api.addTask(title, dueAt));
+    if (ok) view = 'list';
+    return ok;
   }
 
   // Grow the window before showing the panel, and hide the panel before
@@ -60,6 +70,7 @@
   async function toggleTasks() {
     if (expanded) {
       expanded = false;
+      view = 'list';
       await tick();
       await run(() => api.setExpanded(false));
     } else {
@@ -69,7 +80,10 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && expanded) toggleTasks();
+    if (event.key !== 'Escape' || !expanded) return;
+    // Esc steps back from the form to the list, then closes the panel.
+    if (view === 'add') view = 'list';
+    else toggleTasks();
   }
 
   // The duck stands still while you're pointing at it or using the task panel.
@@ -122,16 +136,25 @@
 
 <div class="app">
   {#if expanded}
-    <section class="panel">
-      <AddTask onAdd={(title, dueAt) => run(() => api.addTask(title, dueAt))} />
-      {#if error}<p class="error pixel-box pop">{error}</p>{/if}
-      <TaskList
-        {tasks}
-        {now}
-        onToggle={(id) => run(() => api.toggleTask(id))}
-        onDelete={(id) => run(() => api.deleteTask(id))}
-      />
-    </section>
+    <div class="panel-area">
+      <section class="panel pixel-box pop">
+        {#if view === 'add'}
+          <AddTask onAdd={addTask} onCancel={() => (view = 'list')} />
+        {:else}
+          <header>
+            <h2>Tasks</h2>
+            <button class="btn add-btn" onclick={() => (view = 'add')}>+ Add task</button>
+          </header>
+          <TaskList
+            {tasks}
+            {now}
+            onToggle={(id) => run(() => api.toggleTask(id))}
+            onDelete={(id) => run(() => api.deleteTask(id))}
+          />
+        {/if}
+        {#if error}<p class="error">{error}</p>{/if}
+      </section>
+    </div>
   {/if}
 
   <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
@@ -161,13 +184,40 @@
     gap: 8px;
     padding: 6px 6px 0;
   }
-  .panel {
+  /* Fills the space above the chatbox; the card sits at its bottom. */
+  .panel-area {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    gap: 14px;
+    /* Room for the card's outline and drop shadow. */
+    padding: 3px 3px 14px;
+  }
+  /* One card: a header and a plain list that scrolls when it's long. */
+  .panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-bottom: 2px solid var(--paper-2);
+  }
+  .panel h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .add-btn {
+    font-size: 13px;
+    padding: 2px 10px;
   }
   .duck-spot {
     flex-shrink: 0;
@@ -176,9 +226,10 @@
     margin-top: -4px;
   }
   .error {
-    margin: 0 3px;
+    flex-shrink: 0;
+    margin: 0;
     padding: 6px 10px;
-    --paper: #ffe1dd;
+    background: #ffe1dd;
     color: #a3221a;
     font-size: 13px;
   }
