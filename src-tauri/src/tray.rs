@@ -1,20 +1,40 @@
 //! Tray icon, its context menu and click handling.
 
+use mascot_core::Lang;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle,
+    AppHandle, Manager,
 };
 
+use crate::state::AppState;
 use crate::{notion, window};
 
 pub const TRAY_ID: &str = "main";
 
+/// The context menu, worded in `lang`. Its handler is global, so a new menu
+/// with the same ids keeps working.
+fn menu(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {
+    let [show, sync, quit] = match lang {
+        Lang::En => ["Show duck", "Sync Notion", "Quit"],
+        Lang::PtBr => ["Mostrar pato", "Sincronizar Notion", "Sair"],
+    };
+    let open = MenuItem::with_id(app, "open", show, true, None::<&str>)?;
+    let sync = MenuItem::with_id(app, "sync-notion", sync, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &sync, &quit])
+}
+
+/// Re-words the menu after the language changed.
+pub fn set_language(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        tray.set_menu(Some(menu(app, lang)?))?;
+    }
+    Ok(())
+}
+
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Show duck", true, None::<&str>)?;
-    let sync = MenuItem::with_id(app, "sync-notion", "Sync Notion", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &sync, &quit])?;
+    let menu = menu(app, app.state::<AppState>().lang())?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Task Mascot")
@@ -22,7 +42,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => window::open(app, true),
-            // Does nothing until Notion is connected from the task panel.
+            // Does nothing until Notion is connected on the settings page.
             "sync-notion" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {

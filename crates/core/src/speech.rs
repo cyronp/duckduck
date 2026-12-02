@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 
+use crate::lang::Lang;
 use crate::model::{Stats, Task};
 use crate::mood::Mood;
 
@@ -11,7 +12,14 @@ use crate::mood::Mood;
 /// `now` is passed in (rather than read from the clock) to keep generators
 /// deterministic and testable.
 pub trait SpeechGenerator: Send + Sync {
-    fn speak(&self, mood: Mood, stats: &Stats, next: Option<&Task>, now: DateTime<Utc>) -> String;
+    fn speak(
+        &self,
+        lang: Lang,
+        mood: Mood,
+        stats: &Stats,
+        next: Option<&Task>,
+        now: DateTime<Utc>,
+    ) -> String;
 }
 
 /// Picks one of a few fixed lines per mood. The pick rotates every
@@ -20,56 +28,42 @@ pub struct TemplateSpeech;
 
 pub const ROTATE_EVERY: Duration = Duration::seconds(30);
 
-impl SpeechGenerator for TemplateSpeech {
-    fn speak(&self, mood: Mood, stats: &Stats, next: Option<&Task>, now: DateTime<Utc>) -> String {
-        let title = next.map(|t| t.title.as_str()).unwrap_or("that task");
-        let due = next.and_then(|t| t.due_at);
-        let left = due.map(|d| format_duration(d - now)).unwrap_or_default();
-        let late = due.map(|d| format_duration(now - d)).unwrap_or_default();
-        let (pending, overdue, done) = (stats.pending, stats.overdue, stats.done_today);
+/// What the lines are filled in with.
+struct Facts<'a> {
+    title: &'a str,
+    /// Time left until the next task is due.
+    left: String,
+    /// How late the next task is.
+    late: String,
+    pending: u32,
+    overdue: u32,
+    done: u32,
+}
 
-        let lines: Vec<String> = match mood {
-            Mood::Desperate => vec![
-                format!(
-                    "{overdue} tasks overdue! 😱 Let's start with “{title}”, it's {late} late."
-                ),
-                format!("Help! “{title}” is {late} late and it's not alone…"),
-                format!("Deep breath. One at a time: “{title}” first. We've got this!"),
-            ],
-            Mood::Worried => vec![
-                format!("Uh-oh, “{title}” was due {late} ago 😟"),
-                format!("Hey… “{title}” is overdue. Want to tackle it now?"),
-                format!("I keep thinking about “{title}”. It's {late} late!"),
-            ],
-            Mood::Alert => vec![
-                format!("Hey! {left} left for “{title}” 😬"),
-                format!("Heads up: “{title}” is due in {left}."),
-                format!("Tick tock… “{title}” in {left}!"),
-            ],
-            Mood::Sleeping => vec![
-                "Zzz… it's late. Your tasks can wait until morning 💤".into(),
-                format!(
-                    "*yawn* {} on the list. Tomorrow-us will handle it. Zzz…",
-                    plural(pending, "task")
-                ),
-            ],
-            Mood::Proud => vec![
-                format!("{done} tasks done today! I'm so proud of you ✨"),
-                format!("Look at you go! {} finished today 🥳", plural(done, "task")),
-                "What a productive day! Keep it up!".into(),
-            ],
-            Mood::Happy if pending == 0 => vec![
-                "Nothing to do! Add a task and I'll keep an eye on it 😊".into(),
-                "All clear! Enjoy the calm ☀️".into(),
-            ],
-            Mood::Happy => vec![
-                format!(
-                    "All good! {} on the list, nothing urgent 😊",
-                    plural(pending, "task")
-                ),
-                "No rush right now. Pick something small and get it done?".into(),
-                format!("Next up: “{title}”. Easy does it!"),
-            ],
+impl SpeechGenerator for TemplateSpeech {
+    fn speak(
+        &self,
+        lang: Lang,
+        mood: Mood,
+        stats: &Stats,
+        next: Option<&Task>,
+        now: DateTime<Utc>,
+    ) -> String {
+        let due = next.and_then(|t| t.due_at);
+        let facts = Facts {
+            title: next.map(|t| t.title.as_str()).unwrap_or(match lang {
+                Lang::En => "that task",
+                Lang::PtBr => "aquela tarefa",
+            }),
+            left: due.map(|d| format_duration(d - now)).unwrap_or_default(),
+            late: due.map(|d| format_duration(now - d)).unwrap_or_default(),
+            pending: stats.pending,
+            overdue: stats.overdue,
+            done: stats.done_today,
+        };
+        let lines = match lang {
+            Lang::En => english(mood, &facts),
+            Lang::PtBr => portuguese(mood, &facts),
         };
 
         let slot = now.timestamp().div_euclid(ROTATE_EVERY.num_seconds()) as usize;
@@ -77,8 +71,100 @@ impl SpeechGenerator for TemplateSpeech {
     }
 }
 
+fn english(mood: Mood, f: &Facts) -> Vec<String> {
+    let Facts { title, left, late, pending, overdue, done } = f;
+    let tasks = |n: u32| plural(n, "task", "tasks");
+    match mood {
+        Mood::Desperate => vec![
+            format!("{overdue} tasks overdue! 😱 Let's start with “{title}”, it's {late} late."),
+            format!("Help! “{title}” is {late} late and it's not alone…"),
+            format!("Deep breath. One at a time: “{title}” first. We've got this!"),
+        ],
+        Mood::Worried => vec![
+            format!("Uh-oh, “{title}” was due {late} ago 😟"),
+            format!("Hey… “{title}” is overdue. Want to tackle it now?"),
+            format!("I keep thinking about “{title}”. It's {late} late!"),
+        ],
+        Mood::Alert => vec![
+            format!("Hey! {left} left for “{title}” 😬"),
+            format!("Heads up: “{title}” is due in {left}."),
+            format!("Tick tock… “{title}” in {left}!"),
+        ],
+        Mood::Sleeping => vec![
+            "Zzz… it's late. Your tasks can wait until morning 💤".into(),
+            format!(
+                "*yawn* {} on the list. Tomorrow-us will handle it. Zzz…",
+                tasks(*pending)
+            ),
+        ],
+        Mood::Proud => vec![
+            format!("{done} tasks done today! I'm so proud of you ✨"),
+            format!("Look at you go! {} finished today 🥳", tasks(*done)),
+            "What a productive day! Keep it up!".into(),
+        ],
+        Mood::Happy if *pending == 0 => vec![
+            "Nothing to do! Add a task and I'll keep an eye on it 😊".into(),
+            "All clear! Enjoy the calm ☀️".into(),
+        ],
+        Mood::Happy => vec![
+            format!("All good! {} on the list, nothing urgent 😊", tasks(*pending)),
+            "No rush right now. Pick something small and get it done?".into(),
+            format!("Next up: “{title}”. Easy does it!"),
+        ],
+    }
+}
+
+fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
+    let Facts { title, left, late, pending, overdue, done } = f;
+    let tasks = |n: u32| plural(n, "tarefa", "tarefas");
+    match mood {
+        Mood::Desperate => vec![
+            format!(
+                "{overdue} tarefas atrasadas! 😱 Vamos começar por “{title}”, que está {late} atrasada."
+            ),
+            format!("Socorro! “{title}” está {late} atrasada e não é a única…"),
+            format!("Respira fundo. Uma de cada vez: “{title}” primeiro. A gente consegue!"),
+        ],
+        Mood::Worried => vec![
+            format!("Ih, “{title}” venceu há {late} 😟"),
+            format!("Ei… “{title}” está atrasada. Bora resolver agora?"),
+            format!("Não paro de pensar em “{title}”. Já está {late} atrasada!"),
+        ],
+        Mood::Alert => vec![
+            format!("Ei! Faltam {left} para “{title}” 😬"),
+            format!("Atenção: “{title}” vence em {left}."),
+            format!("Tique-taque… “{title}” em {left}!"),
+        ],
+        Mood::Sleeping => vec![
+            "Zzz… já é tarde. Suas tarefas podem esperar até amanhã 💤".into(),
+            format!(
+                "*bocejo* {} na lista. Amanhã a gente resolve. Zzz…",
+                tasks(*pending)
+            ),
+        ],
+        Mood::Proud => vec![
+            format!("{done} tarefas concluídas hoje! Estou muito orgulhoso de você ✨"),
+            format!(
+                "Olha só! {} hoje 🥳",
+                plural(*done, "tarefa concluída", "tarefas concluídas")
+            ),
+            "Que dia produtivo! Continue assim!".into(),
+        ],
+        Mood::Happy if *pending == 0 => vec![
+            "Nada para fazer! Adicione uma tarefa que eu fico de olho 😊".into(),
+            "Tudo tranquilo! Aproveite a calmaria ☀️".into(),
+        ],
+        Mood::Happy => vec![
+            format!("Tudo certo! {} na lista, nada urgente 😊", tasks(*pending)),
+            "Sem pressa agora. Que tal escolher algo pequeno e resolver?".into(),
+            format!("Próxima: “{title}”. Com calma!"),
+        ],
+    }
+}
+
 /// Short human duration, sign ignored: "40 min", "2 h", "1 h 20 min", "3 d".
-/// Anything under a minute reads "1 min".
+/// Anything under a minute reads "1 min". The units read the same in every
+/// [`Lang`].
 pub fn format_duration(d: Duration) -> String {
     let mins = d.num_minutes().abs().max(1);
     match mins {
@@ -91,11 +177,12 @@ pub fn format_duration(d: Duration) -> String {
     }
 }
 
-fn plural(n: u32, word: &str) -> String {
+/// "1 task", "3 tasks": `n` and the word for it.
+fn plural(n: u32, one: &str, many: &str) -> String {
     if n == 1 {
-        format!("1 {word}")
+        format!("1 {one}")
     } else {
-        format!("{n} {word}s")
+        format!("{n} {many}")
     }
 }
 
@@ -142,14 +229,28 @@ mod tests {
             due_soon: 1,
             ..Stats::default()
         };
-        // Try every rotation slot.
-        for i in 0..3 {
-            let at = now() + ROTATE_EVERY * i;
-            let line = TemplateSpeech.speak(Mood::Alert, &stats, Some(&t), at);
-            assert!(line.contains("Q4 Report"), "{line}");
+        // Try every rotation slot, in every language.
+        for lang in Lang::ALL {
+            for i in 0..3 {
+                let at = now() + ROTATE_EVERY * i;
+                let line = TemplateSpeech.speak(lang, Mood::Alert, &stats, Some(&t), at);
+                assert!(line.contains("Q4 Report"), "{line}");
+            }
+            let line = TemplateSpeech.speak(lang, Mood::Alert, &stats, Some(&t), now());
+            assert!(line.contains("40 min"), "{line}");
         }
-        let line = TemplateSpeech.speak(Mood::Alert, &stats, Some(&t), now());
-        assert!(line.contains("40 min"), "{line}");
+    }
+
+    #[test]
+    fn languages_differ() {
+        let t = task("x", 40);
+        let stats = Stats {
+            pending: 1,
+            ..Stats::default()
+        };
+        let en = TemplateSpeech.speak(Lang::En, Mood::Alert, &stats, Some(&t), now());
+        let pt = TemplateSpeech.speak(Lang::PtBr, Mood::Alert, &stats, Some(&t), now());
+        assert_ne!(en, pt);
     }
 
     #[test]
@@ -159,9 +260,10 @@ mod tests {
             ..Stats::default()
         };
         let t = task("x", 600);
-        let a = TemplateSpeech.speak(Mood::Happy, &stats, Some(&t), now());
-        let b = TemplateSpeech.speak(Mood::Happy, &stats, Some(&t), now() + Duration::seconds(29));
-        let c = TemplateSpeech.speak(Mood::Happy, &stats, Some(&t), now() + ROTATE_EVERY);
+        let speak = |at| TemplateSpeech.speak(Lang::En, Mood::Happy, &stats, Some(&t), at);
+        let a = speak(now());
+        let b = speak(now() + Duration::seconds(29));
+        let c = speak(now() + ROTATE_EVERY);
         assert_eq!(a, b);
         assert_ne!(a, c);
     }
@@ -169,15 +271,17 @@ mod tests {
     #[test]
     fn every_mood_speaks_without_a_task() {
         let stats = Stats::default();
-        for mood in [
-            Mood::Happy,
-            Mood::Proud,
-            Mood::Alert,
-            Mood::Worried,
-            Mood::Desperate,
-            Mood::Sleeping,
-        ] {
-            assert!(!TemplateSpeech.speak(mood, &stats, None, now()).is_empty());
+        for lang in Lang::ALL {
+            for mood in [
+                Mood::Happy,
+                Mood::Proud,
+                Mood::Alert,
+                Mood::Worried,
+                Mood::Desperate,
+                Mood::Sleeping,
+            ] {
+                assert!(!TemplateSpeech.speak(lang, mood, &stats, None, now()).is_empty());
+            }
         }
     }
 }

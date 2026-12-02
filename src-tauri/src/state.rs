@@ -6,13 +6,13 @@ use std::sync::Mutex;
 use anyhow::Context;
 use chrono::{Local, Utc};
 use mascot_core::{
-    compute_mood, compute_stats, next_task, DbError, Mood, MoodTracker, SpeechGenerator, Stats,
-    TaskRepo, TemplateSpeech,
+    compute_mood, compute_stats, next_task, DbError, Lang, Mood, MoodTracker, SpeechGenerator,
+    Stats, TaskRepo, TemplateSpeech,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::tray;
+use crate::{settings, tray};
 
 /// Emitted after any change (mutations, background ticks) so the UI re-fetches.
 pub const TASKS_CHANGED: &str = "tasks-changed";
@@ -20,6 +20,8 @@ pub const TASKS_CHANGED: &str = "tasks-changed";
 pub struct AppState {
     pub repo: Mutex<TaskRepo>,
     mood: Mutex<MoodTracker>,
+    /// What the duck, the tray and notifications speak.
+    lang: Mutex<Lang>,
     speech: Box<dyn SpeechGenerator>,
 }
 
@@ -34,11 +36,21 @@ impl AppState {
     pub fn open(db_path: &Path) -> anyhow::Result<Self> {
         let repo = TaskRepo::open(db_path)
             .with_context(|| format!("opening database at {}", db_path.display()))?;
+        let lang = settings::stored_lang(&repo);
         Ok(Self {
             repo: Mutex::new(repo),
             mood: Mutex::new(MoodTracker::new()),
+            lang: Mutex::new(lang),
             speech: Box::new(TemplateSpeech),
         })
+    }
+
+    pub fn lang(&self) -> Lang {
+        *self.lang.lock().unwrap()
+    }
+
+    pub fn set_lang(&self, lang: Lang) {
+        *self.lang.lock().unwrap() = lang;
     }
 
     /// Computes stats and the displayed mood (through the hysteresis tracker)
@@ -53,7 +65,9 @@ impl AppState {
             .lock()
             .unwrap()
             .update(compute_mood(&stats), now_utc);
-        let speech = self.speech.speak(mood, &stats, next_task(&tasks), now_utc);
+        let speech = self
+            .speech
+            .speak(self.lang(), mood, &stats, next_task(&tasks), now_utc);
         Ok(MascotState {
             mood,
             speech,
@@ -66,7 +80,7 @@ impl AppState {
 pub fn refresh(app: &AppHandle) {
     let state = app.state::<AppState>();
     match state.mascot_state() {
-        Ok(s) => tray::set_tooltip(app, &tooltip(&s)),
+        Ok(s) => tray::set_tooltip(app, &tooltip(&s, state.lang())),
         Err(e) => eprintln!("refresh failed: {e}"),
     }
 
@@ -85,11 +99,11 @@ pub fn refresh(app: &AppHandle) {
     let _ = app.emit(TASKS_CHANGED, ());
 }
 
-fn tooltip(s: &MascotState) -> String {
-    format!(
-        "{} {} overdue · {} pending",
-        s.mood.emoji(),
-        s.stats.overdue,
-        s.stats.pending
-    )
+fn tooltip(s: &MascotState, lang: Lang) -> String {
+    let (overdue, pending) = (s.stats.overdue, s.stats.pending);
+    let emoji = s.mood.emoji();
+    match lang {
+        Lang::En => format!("{emoji} {overdue} overdue · {pending} pending"),
+        Lang::PtBr => format!("{emoji} {overdue} atrasadas · {pending} pendentes"),
+    }
 }
