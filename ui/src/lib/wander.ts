@@ -79,9 +79,11 @@ export function createWanderer(o: WandererOptions) {
     set({ action: 'walk', facing: dir < 0 ? 'left' : 'right' });
     while (Math.abs(target - x) >= STEP) {
       if (!(await nap(fast ? 50 : 100))) break;
+      const before = x;
       x = await o.move(x + dir * STEP);
       set({ frame: pose.frame + 1 });
-      if (x <= range.min || x >= range.max) break;
+      // Rust clamped the step to the screen edge: nowhere further to go.
+      if (x === before) break;
     }
   }
 

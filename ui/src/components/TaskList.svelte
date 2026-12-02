@@ -20,13 +20,13 @@
 </script>
 
 {#if tasks.length === 0}
-  <p class="empty pixel-box pop">No tasks yet. Quack!</p>
+  <p class="empty">No tasks yet. Quack!</p>
 {:else}
   <ul style="--check: {check}">
-    {#each tasks as task, i (task.id)}
+    {#each tasks as task (task.id)}
       {@const done = task.completed_at !== null}
       {@const due = !done && task.due_at ? relativeDue(task.due_at, now) : null}
-      <li class="pixel-box pop" class:done style="animation-delay: {Math.min(i, 8) * 40}ms">
+      <li class:done>
         <input
           type="checkbox"
           checked={done}
@@ -50,25 +50,20 @@
     flex: 0 1 auto;
     min-height: 0;
     margin: 0;
-    /* Room for the cards' outlines and drop shadows inside the scroll area. */
-    padding: 3px 6px 16px 3px;
+    padding: 0;
     overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 13px;
   }
   li {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 6px 6px 8px;
-    flex-shrink: 0;
+    padding: 6px 8px 6px 10px;
+  }
+  li + li {
+    border-top: 2px dashed var(--paper-2);
   }
   li:hover {
-    --paper: #fff3d6;
-  }
-  li.done {
-    --paper: #efe6d6;
+    background: #fff3d6;
   }
   .title {
     flex: 1;
@@ -123,7 +118,7 @@
     font-weight: 600;
     color: var(--muted);
     cursor: pointer;
-    opacity: 0.5;
+    opacity: 0;
   }
   li:hover .delete,
   .delete:focus-visible {
@@ -134,8 +129,8 @@
     color: var(--paper);
   }
   .empty {
-    margin: 0 3px;
-    padding: 10px;
+    margin: 0;
+    padding: 16px 10px;
     text-align: center;
     color: var(--muted);
   }

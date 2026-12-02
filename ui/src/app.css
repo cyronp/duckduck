@@ -48,3 +48,32 @@ input { user-select: text; }
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-thumb { background: var(--ink); }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* A chunky pixel button. `.quiet` is the secondary (paper-coloured) variant. */
+.btn {
+  font: inherit;
+  font-weight: 600;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ink);
+  cursor: pointer;
+  --btn-shade: #e0a800;
+  box-shadow:
+    inset -3px -3px 0 0 var(--btn-shade),
+    0 0 0 2px var(--ink);
+}
+.btn.quiet {
+  background: var(--paper);
+  --btn-shade: var(--paper-2);
+}
+.btn:active:not(:disabled) {
+  box-shadow:
+    inset 3px 3px 0 0 var(--btn-shade),
+    0 0 0 2px var(--ink);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

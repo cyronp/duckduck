@@ -3,8 +3,8 @@
 A Windows desktop widget: a little yellow pixel-art duck that wanders along
 the top of your taskbar and keeps an eye on your tasks. A chatbox follows it
 around with what it has to say about what's coming up or overdue, and its mood
-follows the state of your list. Press **Tasks** and your tasks open on floating
-cards above it.
+follows the state of your list. Press **Tasks** and your list opens on a card above
+it, with an **+ Add task** button that switches the card to a new-task form.
 
 This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
 
@@ -29,16 +29,18 @@ The npm script uses the same CLI from `node_modules`, which skips that compile s
 
 On launch the duck drops in at the bottom-right corner, standing on the
 taskbar, and stays on top of other windows. It wanders around on its own:
-walking along the taskbar, sitting, plopping down for a rest, quacking and
+pottering back and forth in the bottom-right corner (a 240 px strip, so it
+never strays toward the middle of the screen), sitting, plopping down for a rest, quacking and
 hopping, flapping its wings, looking around. The chatbox above it follows
 wherever it goes.
 
 - **Point at the duck or its chatbox** and it sits down to listen. **Click the
   duck** and it quacks.
 
-- **Tasks** (in the chatbox) expands the widget upward to show the new-task
-  form and the list. The duck stays put while it's open. **Hide** or `Esc`
-  collapses it again.
+- **Tasks** (in the chatbox) opens your list on a card just above it.
+  **+ Add task** swaps it for a form (title and an optional due date); adding
+  or **Cancel** brings the list back. The duck stays put while it's open.
+  `Esc` leaves the form, and **Hide** or `Esc` on the list closes the card.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
@@ -58,14 +60,15 @@ crates/core/      domain logic, no Tauri dependency (package `core`, lib `mascot
 src-tauri/
   main.rs         builder, plugins, setup, keep-alive on last window close
   tray.rs         tray icon, Show/Quit menu, click → toggle widget, tooltip
-  window.rs       the widget: built at startup, stands on the work area's bottom, walks, compact/expanded
+  window.rs       the duck widget (stands on the work area's bottom, walks) and the task panel window above it
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
-  commands.rs     task commands, get_mascot_state, set_expanded, close_widget, get_stage, move_widget
+  commands.rs     task commands, get_mascot_state, open_panel, close_panel, close_widget, get_stage, move_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
   src/lib/duck.ts pixel duck sprites: side-view body, legs, per-mood faces, poses
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
+  src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
   src/components/ Mascot (renders the duck), SpeechBubble (the following chatbox), AddTask, TaskList
 ```
 
@@ -95,8 +98,19 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   panel is open. Leaving waits 300 ms, so moving between the chatbox and the
   duck doesn't make it stand up for a step. While another always-on-top window
   (e.g. a fullscreen game) covers it, WebView2 pauses its timers and the duck
-  stops walking until it's visible again. **Tasks** calls `set_expanded`,
-  which grows the window to 360×580 upward, centred on the duck.
+  stops walking until it's visible again.
+- **The task panel is its own window.** It used to be the duck window growing
+  to 360×580, but a WebView2 window that grows upward shows its old frame at
+  the new top for a moment, so the duck and chatbox blinked. Now **Tasks**
+  calls `open_panel` with the chatbox's top edge, and Rust shows a 360×420
+  `tasks` window whose bottom sits just above the chatbox, centred on the duck
+  and kept on screen. The duck window never resizes. The panel window is built
+  hidden together with the duck and only shown and hidden after that: building
+  it on demand meant waiting for a new webview to load on every click. That
+  costs one more WebView2 renderer while the duck is open. `open_panel` is an
+  async command because creating a window from a sync command deadlocks on
+  Windows. Rust emits `panel-changed` so the duck page knows to sit still and
+  show **Hide**, and the panel goes back to the list each time it's hidden.
 - **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
   sit, plop down and flap more. Alert and worried ducks pace and look around.
   Desperate ducks run and hop. Sleeping ducks doze with Z's. Movement uses
@@ -134,8 +148,8 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   `no_redirection_bitmap` avoids a white flash. Only the duck and the pixel cards
   are drawn. The window is still a rectangle for input, so clicks on the
   see-through gaps go to the widget, not to what's behind it. When the panel is
-  open, the cards stack up from the duck so a short list leaves the empty space
-  at the top.
+  open, the task card sits just above the chatbox, so a short list leaves the
+  empty space at the top.
 - **Pixel style.** The duck is an original 24×21 side-view sprite in the
   chunky-outline style of classic pixel ducks, hand-drawn as character grids in
   `ui/src/lib/duck.ts`. It has two walking leg frames, a raised-wing frame, an
@@ -187,10 +201,12 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - The duck walks: sampling the window every 0.5 s showed it moving one sprite
   pixel at a time (measured at the earlier 5× scale, ~38 px/s) along the taskbar with its bottom fixed at y = 1032, idling in
   between walks.
-- **Tasks** grows the window to 360×580 centred on the duck, and the duck stops
-  walking. **Hide** puts it back on the same spot, and it starts wandering
-  again. **x** destroys the window and the process keeps running. These were
-  pressed through UI Automation, without mouse clicks.
+- **x** destroys the window and the process keeps running. This was pressed
+  through UI Automation, without mouse clicks.
+- The separate task panel window was checked in a browser with stubbed Tauri
+  calls: the panel page renders, **Tasks** sends the chatbox top to
+  `open_panel`, and `Esc` calls `close_panel`. Showing it in the real app, and
+  the Baseline memory with the extra webview, haven't been measured yet.
 - Every mood and pose of the sprite was rendered and checked side by side.
 - The transparent window renders over the desktop as intended.
 - A task inserted with a due time 10 min ahead was notified on the next tick:
