@@ -185,7 +185,15 @@ export interface Settings {
   language: string;
   /** Whether the app opens when you sign in. */
   autostart: boolean;
+  /** How the task panel lays out the list. */
+  task_view: TaskView;
 }
+
+/** How the task panel lays out the list. */
+export type TaskView = 'grouped' | 'filters' | 'agenda';
+
+/** Switches how the task panel lays out the list. */
+export const setTaskView = (view: TaskView) => invoke<Settings>('set_task_view', { view });
 
 export const getSettings = () => invoke<Settings>('get_settings');
 

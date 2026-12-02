@@ -1,14 +1,17 @@
 <script lang="ts">
   // The task panel window: built hidden with the duck and shown just above it,
-  // in place of its chatbox (Rust places it). Shows the list, a task's full
-  // view, the add and edit forms, or the settings page.
+  // in place of its chatbox (Rust places it). Shows the list (in the view
+  // picked in the settings), a task's full view, the add and edit forms, or
+  // the settings page.
   import { onMount } from 'svelte';
+  import AgendaTaskList from './components/AgendaTaskList.svelte';
   import DotsIcon from './components/DotsIcon.svelte';
+  import FilteredTaskList from './components/FilteredTaskList.svelte';
+  import GroupedTaskList from './components/GroupedTaskList.svelte';
   import NotionTaskForm from './components/NotionTaskForm.svelte';
   import Settings from './components/Settings.svelte';
   import TaskDetail from './components/TaskDetail.svelte';
   import TaskForm from './components/TaskForm.svelte';
-  import TaskList from './components/TaskList.svelte';
   import * as api from './lib/api';
   import { t } from './lib/i18n.svelte';
 
@@ -18,6 +21,12 @@
   let openId = $state<string | null>(null);
   let now = $state(Date.now());
   let error = $state<string | null>(null);
+  /** How the list is laid out; set on the settings page. */
+  let taskView = $state<api.TaskView>('grouped');
+  /** The search box's text, in the search & filters view. */
+  let query = $state('');
+  /** Goes up each time the panel opens, so the agenda scrolls back to today. */
+  let revealKey = $state(0);
 
   const open = $derived(tasks.find((t) => t.id === openId) ?? null);
 
@@ -62,26 +71,35 @@
   }
 
   // Esc steps back: from the edit form to the task, from anything else to
-  // the list, and from the list closes the panel.
+  // the list, from a search to the whole list, and from the list closes the panel.
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
     if (view === 'edit') show('detail');
     else if (view !== 'list') show('list');
+    else if (query) query = '';
     else run(api.closePanel);
   }
 
   onMount(() => {
     refresh();
     const unlisten = api.onTasksChanged(refresh);
+    api.getSettings().then((s) => (taskView = s.task_view), console.error);
+    const unlistenSettings = api.onSettingsChanged((s) => (taskView = s.task_view));
     // The window is hidden, not closed, so start fresh on the list each time.
     const unlistenPanel = api.onPanelChanged((isOpen) => {
-      if (isOpen) now = Date.now();
-      else show('list', null);
+      if (isOpen) {
+        now = Date.now();
+        revealKey++;
+      } else {
+        show('list', null);
+        query = '';
+      }
     });
     const clock = setInterval(() => (now = Date.now()), 30_000);
     return () => {
       unlisten.then((off) => off());
       unlistenPanel.then((off) => off());
+      unlistenSettings.then((off) => off());
       clearInterval(clock);
     };
   });
@@ -121,7 +139,21 @@
       {/if}
     {:else}
       <header>
-        <h2>{t('panel.tasks')}</h2>
+        {#if taskView === 'filters'}
+          <label class="search">
+            <svg width="12" height="12" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+              <path d="M2 0h3v1H2zM1 1h1v1H1zM5 1h1v1H5zM0 2h1v3H0zM6 2h1v3H6zM1 5h1v1H1zM5 5h1v1H5zM2 6h3v1H2zM6 6h1v1H6zM7 7h1v1H7z" fill="currentColor" />
+            </svg>
+            <input
+              type="search"
+              bind:value={query}
+              placeholder={t('search.placeholder', { n: tasks.length })}
+              aria-label={t('search.label')}
+            />
+          </label>
+        {:else}
+          <h2>{t('panel.tasks')}</h2>
+        {/if}
         <div class="header-actions">
           <button
             class="btn quiet icon-btn"
@@ -132,16 +164,24 @@
             <DotsIcon />
           </button>
           <button class="btn add-btn" onclick={() => show('add')}>{t('panel.add')}</button>
-          <button class="close" onclick={() => run(api.closePanel)} title={t('panel.close')} aria-label={t('panel.close')}>x</button>
+          <button class="minimize" onclick={() => run(api.closePanel)} title={t('panel.close')} aria-label={t('panel.close')}>
+            <!-- A pixel "_": the card tucks back into the chatbox. -->
+            <svg width="10" height="10" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+              <path d="M0 6h8v2H0z" fill="currentColor" />
+            </svg>
+          </button>
         </div>
       </header>
-      <TaskList
-        {tasks}
-        {now}
-        onToggle={(id) => run(() => api.toggleTask(id))}
-        onOpen={(id) => run(() => api.openTaskSource(id))}
-        onDetail={(id) => show('detail', id)}
-      />
+      {@const onToggle = (id: string) => run(() => api.toggleTask(id))}
+      {@const onOpen = (id: string) => run(() => api.openTaskSource(id))}
+      {@const onDetail = (id: string) => show('detail', id)}
+      {#if taskView === 'filters'}
+        <FilteredTaskList {tasks} {now} {query} {onToggle} {onOpen} {onDetail} />
+      {:else if taskView === 'agenda'}
+        <AgendaTaskList {tasks} {now} {revealKey} {onToggle} {onOpen} {onDetail} />
+      {:else}
+        <GroupedTaskList {tasks} {now} {onToggle} {onOpen} {onDetail} />
+      {/if}
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
   </section>
@@ -169,8 +209,42 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     padding: 8px 10px;
     border-bottom: 2px solid var(--paper-2);
+  }
+  /* The search & filters view's search box, in place of the title. */
+  .search {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px;
+    background: #fff;
+    color: var(--muted);
+    box-shadow: inset 0 0 0 2px var(--paper-2);
+  }
+  .search:focus-within {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .search input::placeholder {
+    color: var(--muted);
+  }
+  .search input::-webkit-search-cancel-button {
+    display: none;
   }
   h2 {
     margin: 0;
@@ -183,21 +257,19 @@
     align-items: center;
     gap: 10px;
   }
-  /* Same look as the chatbox's close button. */
-  .close {
+  /* Sized and colored like the chatbox's close button. */
+  .minimize {
+    display: grid;
+    place-items: center;
     width: 18px;
     height: 18px;
     padding: 0;
     border: 0;
     background: none;
-    font: inherit;
-    font-weight: 600;
-    font-size: 13px;
-    line-height: 1;
     color: var(--muted);
     cursor: pointer;
   }
-  .close:hover {
+  .minimize:hover {
     background: var(--ink);
     color: var(--paper);
   }

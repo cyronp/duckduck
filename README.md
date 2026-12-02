@@ -44,8 +44,8 @@ wherever it goes.
 - **Tasks** (in the chatbox) swaps the chatbox for your list, on a card just
   above the duck. **+ Add task** swaps it for a form (title, and optionally a
   description, start and due date); adding or **Cancel** brings the list back.
-  The duck stays put while it's open. **x** or `Esc` on the list closes the
-  card and brings the chatbox back.
+  The duck stays put while it's open. **_** (minimize) or `Esc` on the list
+  tucks the card away and brings the chatbox back.
 - **›** at the end of a row opens the task's full view: a status badge, the
   title, dates, description and, for a Notion task, all of its page's
   properties. **Edit** opens a form for everything; **Delete** (asks once)
@@ -68,6 +68,15 @@ The **•••** button in the task card's header opens the settings page:
 - **Language:** English or Brazilian Portuguese, for the panel, the duck's
   lines, notifications and the tray. Until one is picked it follows the OS
   locale. Errors from the backend (e.g. Notion's) stay in English.
+- **Task list:** how the card lays out your tasks, each choice shown with a
+  little drawing of it:
+  - **Grouped** (the default): tight rows under headers you can fold:
+    Overdue, Today, Next 7 days, Later, No date and Done (folded to start with).
+  - **Search & filters:** a search box in place of the title, tabs with counts
+    (Open, Late, Today, Notion, Done), and when each task is due under it.
+    `Esc` clears the search.
+  - **Agenda:** a timeline by day with a red line at the current time. It
+    opens scrolled to today; **↑ n late** goes back up to overdue days.
 - **Notion sync:** see below.
 
 ### Notion
@@ -152,10 +161,12 @@ ui/               Svelte 5 + TypeScript + Vite
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking, panic when held, falling back down
   src/lib/drag.ts  picking the duck up: click vs drag, latest-position-only window moves
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
-  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), TaskList,
-                  TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput (edit a Notion
-                  task), FieldView (one property, read-only), Settings (the settings page), NotionSettings (its
-                  Notion section: connect / sync / disconnect), NotionIcon, DotsIcon
+  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox),
+                  GroupedTaskList / FilteredTaskList / AgendaTaskList (the list's views, built from TaskCheck, DueChip
+                  and RowButtons), TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput
+                  (edit a Notion task), FieldView (one property, read-only), Settings (the settings page), ViewPicker
+                  (its view cards), NotionSettings (its Notion section: connect / sync / disconnect), NotionIcon, DotsIcon
+  src/lib/views.ts  what the views share: buckets, sorting by due date, agenda days, search
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,

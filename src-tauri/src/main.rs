@@ -37,6 +37,7 @@ fn main() {
             commands::get_settings,
             commands::set_language,
             commands::set_autostart,
+            commands::set_task_view,
             commands::open_task_source,
             commands::get_stage,
             commands::move_widget,

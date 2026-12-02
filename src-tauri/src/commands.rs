@@ -202,7 +202,7 @@ pub async fn sync_notion(app: AppHandle) -> NotionStatus {
     notion::sync(&app).await
 }
 
-/// The language and whether the app opens at login.
+/// The language, whether the app opens at login, and the task list's view.
 #[tauri::command]
 pub fn get_settings(app: AppHandle) -> Settings {
     settings::get(&app)
@@ -218,6 +218,12 @@ pub fn set_language(app: AppHandle, language: String) -> CmdResult<Settings> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<Settings> {
     settings::set_autostart(&app, enabled)
+}
+
+/// Switches how the task panel lays out the list: `grouped`, `filters` or `agenda`.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_task_view(app: AppHandle, view: String) -> CmdResult<Settings> {
+    settings::set_task_view(&app, &view)
 }
 
 /// Opens a synced task where it came from (its Notion page). The link is built

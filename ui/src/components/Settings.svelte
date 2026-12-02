@@ -1,10 +1,12 @@
 <script lang="ts">
-  // The settings page: opening at login, the language, and Notion sync.
+  // The settings page: opening at login, the language, the task list's view,
+  // and Notion sync.
   import { onMount } from 'svelte';
   import * as api from '../lib/api';
   import { LANGUAGES, t } from '../lib/i18n.svelte';
   import NotionIcon from './NotionIcon.svelte';
   import NotionSettings from './NotionSettings.svelte';
+  import ViewPicker from './ViewPicker.svelte';
 
   let { now, onBack }: { now: number; onBack: () => void } = $props();
 
@@ -79,6 +81,18 @@
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
   </section>
+
+  {#if settings}
+    <section>
+      <h3 id="task-view-heading">{t('settings.view')}</h3>
+      <ViewPicker
+        value={settings.task_view}
+        disabled={busy}
+        labelledBy="task-view-heading"
+        onChange={(view) => save(() => api.setTaskView(view))}
+      />
+    </section>
+  {/if}
 
   <section>
     <h3><NotionIcon size={14} /> {t('settings.notion')}</h3>
