@@ -1,12 +1,13 @@
 <script lang="ts">
-  // Connects a Notion database (pulled in; changes made in the app are written
-  // back), or shows the connection's state with "Sync now" and "Disconnect".
+  // The settings page's Notion section: connects a Notion database (pulled
+  // in; changes made in the app are written back), or shows the connection's
+  // state with "Sync now" and "Disconnect".
   import { onMount } from 'svelte';
   import * as api from '../lib/api';
+  import { t } from '../lib/i18n.svelte';
   import { timeAgo } from '../lib/time';
-  import NotionIcon from './NotionIcon.svelte';
 
-  let { now, onBack }: { now: number; onBack: () => void } = $props();
+  let { now }: { now: number } = $props();
 
   let status = $state<api.NotionStatus | null>(null);
   let token = $state('');
@@ -43,89 +44,66 @@
   });
 </script>
 
-<header>
-  <h2><NotionIcon size={16} /> Notion</h2>
-  <button class="btn quiet back" onclick={onBack}>Back</button>
-</header>
-
 {#if status?.connected}
-  <div class="body">
+  <div class="notion">
     <p>
-      Pulling tasks from <strong>{status.database_title}</strong> every 5 minutes. Checking one off
-      or editing it here saves the change to Notion too.
+      {t('notion.pullingFrom')} <strong>{status.database_title}</strong>
+      {t('notion.every')}
     </p>
     <dl>
-      <dt>Due date</dt>
-      <dd>{status.due_property ?? (status.last_sync ? 'no date property' : '…')}</dd>
-      <dt>Done</dt>
-      <dd>{status.done_property ?? (status.last_sync ? 'no checkbox or status' : '…')}</dd>
-      <dt>Last sync</dt>
+      <dt>{t('notion.dueDate')}</dt>
+      <dd>{status.due_property ?? (status.last_sync ? t('notion.noDate') : '…')}</dd>
+      <dt>{t('notion.done')}</dt>
+      <dd>{status.done_property ?? (status.last_sync ? t('notion.noDone') : '…')}</dd>
+      <dt>{t('notion.lastSync')}</dt>
       <dd>
-        {#if status.syncing}Syncing…{:else if status.last_sync}{timeAgo(status.last_sync, now)}{:else}never{/if}
+        {#if status.syncing}{t('notion.syncing')}{:else if status.last_sync}{timeAgo(status.last_sync, now)}{:else}{t(
+            'notion.never',
+          )}{/if}
       </dd>
     </dl>
     {#if status.last_error}<p class="error">{status.last_error}</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="actions">
-      <button class="btn quiet" disabled={busy} onclick={() => act(api.disconnectNotion)}>Disconnect</button>
+      <button class="btn quiet" disabled={busy} onclick={() => act(api.disconnectNotion)}>
+        {t('notion.disconnect')}
+      </button>
       <button class="btn" disabled={busy || status.syncing} onclick={() => act(api.syncNotion)}>
-        Sync now
+        {t('notion.syncNow')}
       </button>
     </div>
   </div>
 {:else if status}
-  <form class="body" onsubmit={connect}>
+  <form class="notion" onsubmit={connect}>
     <ol>
-      <li>Create an integration at <strong>notion.so/profile/integrations</strong> and copy its secret.</li>
-      <li>In your tasks database: <strong>•••</strong> → <strong>Connections</strong> → add it.</li>
-      <li>Paste the secret and the database's link below.</li>
+      <li>{t('notion.step1a')} <strong>notion.so/profile/integrations</strong> {t('notion.step1b')}</li>
+      <li>
+        {t('notion.step2a')} <strong>•••</strong> → <strong>{t('notion.connections')}</strong> → {t('notion.step2b')}
+      </li>
+      <li>{t('notion.step3')}</li>
     </ol>
     <label>
-      Integration secret
+      {t('notion.secret')}
       <input type="password" bind:value={token} placeholder="ntn_…" autocomplete="off" />
     </label>
     <label>
-      Database link
+      {t('notion.link')}
       <input bind:value={database} placeholder="https://www.notion.so/…" autocomplete="off" />
     </label>
     {#if error}<p class="error">{error}</p>{/if}
     <div class="actions">
       <button type="submit" class="btn" disabled={busy || !token.trim() || !database.trim()}>
-        {busy ? 'Connecting…' : 'Connect'}
+        {busy ? t('notion.connecting') : t('notion.connect')}
       </button>
     </div>
   </form>
 {/if}
 
 <style>
-  header {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 10px;
-    border-bottom: 2px solid var(--paper-2);
-  }
-  h2 {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    text-transform: uppercase;
-  }
-  .back {
-    font-size: 13px;
-    padding: 2px 10px;
-  }
-  .body {
+  .notion {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 10px;
-    font-size: 13px;
-    overflow-y: auto;
   }
   p,
   ol {

@@ -1,18 +1,19 @@
 <script lang="ts">
   // The task panel window: built hidden with the duck and shown just above it,
   // in place of its chatbox (Rust places it). Shows the list, a task's full
-  // view, the add and edit forms, or the Notion settings.
+  // view, the add and edit forms, or the settings page.
   import { onMount } from 'svelte';
-  import NotionIcon from './components/NotionIcon.svelte';
-  import NotionSettings from './components/NotionSettings.svelte';
+  import DotsIcon from './components/DotsIcon.svelte';
   import NotionTaskForm from './components/NotionTaskForm.svelte';
+  import Settings from './components/Settings.svelte';
   import TaskDetail from './components/TaskDetail.svelte';
   import TaskForm from './components/TaskForm.svelte';
   import TaskList from './components/TaskList.svelte';
   import * as api from './lib/api';
+  import { t } from './lib/i18n.svelte';
 
   let tasks = $state<api.Task[]>([]);
-  let view = $state<'list' | 'add' | 'notion' | 'detail' | 'edit'>('list');
+  let view = $state<'list' | 'add' | 'settings' | 'detail' | 'edit'>('list');
   /** The task the detail view and the edit form are about. */
   let openId = $state<string | null>(null);
   let now = $state(Date.now());
@@ -92,8 +93,8 @@
   <section class="panel pixel-box">
     {#if view === 'add'}
       <TaskForm onSubmit={(input) => then(() => api.addTask(input), 'list')} onCancel={() => show('list')} />
-    {:else if view === 'notion'}
-      <NotionSettings {now} onBack={() => show('list')} />
+    {:else if view === 'settings'}
+      <Settings {now} onBack={() => show('list')} />
     {:else if view === 'detail' && open}
       <TaskDetail
         task={open}
@@ -120,18 +121,18 @@
       {/if}
     {:else}
       <header>
-        <h2>Tasks</h2>
+        <h2>{t('panel.tasks')}</h2>
         <div class="header-actions">
           <button
             class="btn quiet icon-btn"
-            onclick={() => show('notion')}
-            title="Notion sync"
-            aria-label="Notion sync"
+            onclick={() => show('settings')}
+            title={t('panel.settings')}
+            aria-label={t('panel.settings')}
           >
-            <NotionIcon size={16} />
+            <DotsIcon />
           </button>
-          <button class="btn add-btn" onclick={() => show('add')}>+ Add task</button>
-          <button class="close" onclick={() => run(api.closePanel)} title="Close tasks" aria-label="Close tasks">x</button>
+          <button class="btn add-btn" onclick={() => show('add')}>{t('panel.add')}</button>
+          <button class="close" onclick={() => run(api.closePanel)} title={t('panel.close')} aria-label={t('panel.close')}>x</button>
         </div>
       </header>
       <TaskList
