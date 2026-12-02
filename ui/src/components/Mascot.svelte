@@ -2,7 +2,8 @@
   The mascot: a side-view pixel duck, drawn from the sprite sheet in
   assets/sprites (see lib/duck.ts) as stacked layers. A Rive animation can
   replace it later behind the same interface: `mood` and `speaking`, plus
-  `action`/`facing`/`frame` from lib/wander.ts.
+  `action`/`facing`/`frame` from lib/wander.ts. The panic poses (picked up,
+  falling) are made from the same layers: no extra art.
 -->
 <script lang="ts">
   import type { Mood } from '../lib/api';
@@ -31,10 +32,17 @@
 
   const grounded = $derived(action === 'sit' || action === 'flop' || action === 'sleep');
   const eyesShut = $derived(action === 'flop' || action === 'sleep');
-  const wingUp = $derived(action === 'flap' && frame % 2 === 0);
+  // Picked up ('scared') or fluttering back down ('fall'): panic face, wings
+  // beating, legs pedalling in the air.
+  const panicking = $derived(action === 'scared' || action === 'fall');
+  const flapping = $derived(action === 'flap' || panicking);
+  const wingUp = $derived(flapping && frame % 2 === 0);
   // Sitting lowers the body onto the ground; walking bobs it every other step.
   const bodyOffset = $derived(grounded ? 3 : action === 'walk' ? frame % 2 : 0);
-  const legs = $derived(action === 'walk' && frame % 2 === 1 ? 'legs-1' : 'legs-0');
+  const legs = $derived((action === 'walk' || panicking) && frame % 2 === 1 ? 'legs-1' : 'legs-0');
+  // Held up, it kicks: the legs jerk a pixel back and forth with each swap.
+  const kick = $derived(action === 'scared' ? (frame % 2 === 1 ? 1 : -1) : 0);
+  const face = $derived(panicking ? 'desperate' : mood);
 </script>
 
 <button class="poke" onclick={onPoke} aria-label="Poke the duck">
@@ -45,27 +53,29 @@
     style:--w={W}
     style:--h={H}
     role="img"
-    aria-label="Duck looking {mood}"
+    aria-label={panicking ? 'Duck panicking' : `Duck looking ${mood}`}
   >
     <div class="stage" class:flip={facing === 'right'}>
       <div class="layer hopper">
         {#if !grounded}
-          <Sprite sheet={duck} frame={legs} scale={SCALE} />
+          <div class="layer" style:--dx={kick}>
+            <Sprite sheet={duck} frame={legs} scale={SCALE} />
+          </div>
         {/if}
         <div class="layer" class:plop={action === 'flop'} style:--dy={bodyOffset}>
-          <Sprite sheet={duck} frame={action === 'flap' ? 'body-wingless' : 'body'} scale={SCALE} />
-          <Sprite sheet={duck} frame="face-{mood}" scale={SCALE} />
+          <Sprite sheet={duck} frame={flapping ? 'body-wingless' : 'body'} scale={SCALE} />
+          <Sprite sheet={duck} frame="face-{face}" scale={SCALE} />
           {#if eyesShut}
             <Sprite sheet={duck} frame="eye-shut" scale={SCALE} />
-          {:else if mood !== 'proud'}
+          {:else if face !== 'proud' && !panicking}
             <div class="layer blink"><Sprite sheet={duck} frame="eye-shut" scale={SCALE} /></div>
           {/if}
-          {#if action === 'flap'}
+          {#if flapping}
             <div class="layer" style:--dy={wingUp ? 0 : 5}>
               <Sprite sheet={duck} frame="wing-up" scale={SCALE} />
             </div>
           {/if}
-          {#if action === 'hop'}
+          {#if action === 'hop' || action === 'scared'}
             <Sprite sheet={duck} frame="beak-open" scale={SCALE} />
           {:else if speaking}
             <div class="layer talk"><Sprite sheet={duck} frame="beak-open" scale={SCALE} /></div>
@@ -108,12 +118,13 @@
     transform: scaleX(-1);
   }
   /* Groups of sprites that move together; each covers the whole canvas.
-     --dy (sprite px, set inline) is reset here so nested layers don't inherit it. */
+     --dx/--dy (sprite px, set inline) are reset here so nested layers don't inherit them. */
   .layer {
+    --dx: 0;
     --dy: 0;
     position: absolute;
     inset: 0;
-    transform: translateY(calc(var(--dy) * var(--px)));
+    transform: translate(calc(var(--dx) * var(--px)), calc(var(--dy) * var(--px)));
   }
 
   /* Pixel-style motion: whole-pixel jumps via steps(). var(--px) is one sprite pixel. */
@@ -129,6 +140,10 @@
   }
   .desperate.idle .hopper {
     animation: shake 0.3s steps(1) infinite;
+  }
+  /* Picked up: it trembles all over. */
+  .scared .hopper {
+    animation: shake 0.16s steps(1) infinite;
   }
   .talk {
     animation: talk 0.24s steps(1) infinite;

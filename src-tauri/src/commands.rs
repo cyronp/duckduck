@@ -224,3 +224,11 @@ pub fn get_stage(app: AppHandle) -> CmdResult<window::Stage> {
 pub fn move_widget(app: AppHandle, x: f64) -> f64 {
     window::move_to(&app, x)
 }
+
+/// Moves the widget anywhere over the work area: left edge at `x`, `lift` px
+/// above the taskbar (while it's dragged, and as it falls back down). Returns
+/// where it ended up after clamping.
+#[tauri::command]
+pub fn drag_widget(app: AppHandle, x: f64, lift: f64) -> window::Placed {
+    window::drag_to(&app, x, lift)
+}

@@ -34,6 +34,7 @@ fn main() {
             commands::open_task_source,
             commands::get_stage,
             commands::move_widget,
+            commands::drag_widget,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;

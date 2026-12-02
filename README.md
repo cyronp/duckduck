@@ -36,6 +36,10 @@ wherever it goes.
 
 - **Point at the duck or its chatbox** and it sits down to listen. **Click the
   duck** and it quacks.
+- **Drag the duck** anywhere on the screen. While it's held it panics: legs
+  kicking, wings flapping, trembling. Let go and it flutters slowly back down
+  to the taskbar, lands with a plop, and from then on wanders around the spot
+  it landed on. Picking it up closes the task card.
 
 - **Tasks** (in the chatbox) swaps the chatbox for your list, on a card just
   above the duck. **+ Add task** swaps it for a form (title, and optionally a
@@ -122,7 +126,7 @@ src-tauri/
   window.rs       the duck widget (stands on the work area's bottom, walks) and the task panel window above it
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
   commands.rs     task commands (add/update/toggle/delete, edit_notion_task, notion_options), get_mascot_state,
-                  open_panel, close_panel, close_widget, get_stage, move_widget
+                  open_panel, close_panel, close_widget, get_stage, move_widget, drag_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
   notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
 ui/               Svelte 5 + TypeScript + Vite
@@ -130,7 +134,8 @@ ui/               Svelte 5 + TypeScript + Vite
   src/lib/fields.ts status badge, Notion colors, field order, edit-form drafts; src/lib/time.ts date formats
   src/assets/sprites/ duck.png + duck.json: the duck's sprite sheet (Aseprite "Hash" JSON)
   src/lib/sprite.ts sprite sheet types + loader; src/lib/duck.ts loads the duck's sheet
-  src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
+  src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking, panic when held, falling back down
+  src/lib/drag.ts  picking the duck up: click vs drag, latest-position-only window moves
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
   src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), TaskList,
                   TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput (edit a Notion
@@ -164,6 +169,15 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   duck doesn't make it stand up for a step. While another always-on-top window
   (e.g. a fullscreen game) covers it, WebView2 pauses its timers and the duck
   stops walking until it's visible again.
+- **Dragging lifts the window off the taskbar.** Pointer events on the duck
+  (`drag.ts`) call `drag_widget(x, lift)`, where `lift` is how far above the
+  taskbar the window hangs; Rust clamps both to the primary monitor's work area
+  and every re-anchor keeps the lift. A press becomes a drag after 4 px, and the
+  pointer is captured only then, so a plain click still reaches the duck and
+  quacks. Only the latest position is sent, one call at a time. On release,
+  `wander.ts` flutters it down (speeding up to 220 px/s, in whole sprite
+  pixels) and re-centres its walking range on where it landed. Reopening the
+  widget always puts it back on the taskbar.
 - **The task panel is its own window.** It used to be the duck window growing
   to 360×580, but a WebView2 window that grows upward shows its old frame at
   the new top for a moment, so the duck and chatbox blinked. Now **Tasks**

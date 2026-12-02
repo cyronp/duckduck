@@ -6,6 +6,7 @@
   import Mascot from './components/Mascot.svelte';
   import SpeechBubble from './components/SpeechBubble.svelte';
   import * as api from './lib/api';
+  import { createDrag } from './lib/drag';
   import { createWanderer, type Pose, type Wanderer } from './lib/wander';
 
   let mascot = $state<api.MascotState | null>(null);
@@ -18,8 +19,43 @@
   let pose = $state<Pose>({ action: 'idle', facing: 'left', frame: 0 });
   let speakTimer: ReturnType<typeof setTimeout> | undefined;
   let wanderer: Wanderer | undefined;
-  /** How far left of the bottom-right corner the duck may wander, in logical px. */
+  /** How far the duck may wander from its spot, in logical px. */
   const ROAM = 240;
+  /** The furthest right the widget's left edge can go; known once the stage is. */
+  let right = 0;
+  /** Where the widget is, kept up to date by every move. */
+  let position: api.Placed = { x: 0, lift: 0 };
+
+  async function move(x: number) {
+    position = { ...position, x: await api.moveWidget(x) };
+    return position.x;
+  }
+
+  async function place(x: number, lift: number) {
+    position = await api.dragWidget(x, lift);
+    return position;
+  }
+
+  /** The stretch of taskbar the duck walks: ROAM px around `x`, kept on screen. */
+  function rangeAround(x: number) {
+    const min = Math.min(Math.max(0, x - ROAM / 2), Math.max(0, right - ROAM));
+    return { min, max: Math.min(right, min + ROAM) };
+  }
+
+  // Dragging the duck: it panics while held, then flutters back down to the
+  // taskbar and makes wherever it landed its new spot to wander around.
+  const drag = createDrag({
+    position: () => position,
+    place,
+    onGrab() {
+      wanderer?.grab();
+      if (expanded) run(api.closePanel);
+    },
+    onDrop(at) {
+      wanderer?.setRange(rangeAround(at.x));
+      wanderer?.drop(at);
+    },
+  });
 
   const mood = $derived(mascot?.mood ?? 'happy');
   const pending = $derived(mascot?.stats.pending ?? 0);
@@ -95,15 +131,20 @@
     api
       .getStage()
       .then((stage) => {
-        const right = Math.max(0, stage.width - stage.widget_width);
+        right = Math.max(0, stage.width - stage.widget_width);
+        position = { x: stage.x, lift: stage.lift };
         wanderer = createWanderer({
-          move: api.moveWidget,
+          move,
+          place,
           onPose: (p) => (pose = p),
           mood: () => mood,
+          // It starts out in the bottom-right corner.
           range: { min: Math.max(0, right - ROAM), max: right },
           x: stage.x,
         });
         wanderer.setPaused(expanded || hovered);
+        // Reloaded mid-air (the window keeps its spot): fall back down.
+        if (stage.lift > 0) wanderer.drop(position);
         wanderer.start();
       })
       .catch(console.error);
@@ -132,8 +173,28 @@
   {/if}
 
   <div class="duck-spot">
-    <div bind:this={duckEl} role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
-      <Mascot {mood} {speaking} action={pose.action} facing={pose.facing} frame={pose.frame} onPoke={() => wanderer?.poke()} />
+    <div
+      bind:this={duckEl}
+      class="grab"
+      class:held={pose.action === 'scared'}
+      role="presentation"
+      onmouseenter={() => hover(true)}
+      onmouseleave={() => hover(false)}
+      onpointerdown={drag.pointerdown}
+      onpointermove={drag.pointermove}
+      onpointerup={drag.pointerup}
+      onpointercancel={drag.pointerup}
+    >
+      <Mascot
+        {mood}
+        {speaking}
+        action={pose.action}
+        facing={pose.facing}
+        frame={pose.frame}
+        onPoke={() => {
+          if (!drag.wasDrag()) wanderer?.poke();
+        }}
+      />
     </div>
   </div>
 </div>
@@ -153,6 +214,14 @@
     display: flex;
     justify-content: center;
     margin-top: -4px;
+  }
+  /* The pointer drags the duck, not the page. */
+  .grab {
+    touch-action: none;
+  }
+  .grab.held,
+  .grab.held :global(.poke) {
+    cursor: grabbing;
   }
 
   .tasks-btn {

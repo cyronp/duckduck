@@ -162,9 +162,20 @@ export interface Stage {
   widget_width: number;
   /** Current left edge of the compact widget within the work area. */
   x: number;
+  /** How far above the taskbar the widget hangs (0 when the duck stands on it). */
+  lift: number;
 }
 
 export const getStage = () => invoke<Stage>('get_stage');
 
 /** Moves the compact widget along the taskbar; resolves with the clamped x. */
 export const moveWidget = (x: number) => invoke<number>('move_widget', { x });
+
+/** Where the widget ended up after a move, in logical px. */
+export interface Placed {
+  x: number;
+  lift: number;
+}
+
+/** Moves the widget anywhere: left edge at `x`, `lift` px above the taskbar. */
+export const dragWidget = (x: number, lift: number) => invoke<Placed>('drag_widget', { x, lift });
