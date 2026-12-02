@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Permissions for the mascot window (created on demand at runtime).","local":true,"windows":["mascot"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"Permissions for the duck widget and its task panel (both created at runtime).","local":true,"windows":["mascot","tasks"],"permissions":["core:default"]}}

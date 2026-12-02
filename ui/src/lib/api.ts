@@ -47,8 +47,17 @@ export const getMascotState = () => invoke<MascotState>('get_mascot_state');
 export const onTasksChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('tasks-changed', () => cb());
 
-/** Grows the widget upward to show the task panel, or shrinks it back. */
-export const setExpanded = (expanded: boolean) => invoke<void>('set_expanded', { expanded });
+/**
+ * Opens the task panel window just above the chatbox. `bubbleTop` is the
+ * chatbox's top edge within the duck widget, in CSS px.
+ */
+export const openPanel = (bubbleTop: number) => invoke<void>('open_panel', { bubble_top: bubbleTop });
+
+export const closePanel = () => invoke<void>('close_panel');
+
+/** Fires with `true` when the task panel opens and `false` when it closes. */
+export const onPanelChanged = (cb: (open: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>('panel-changed', (event) => cb(event.payload));
 
 /** Closes the widget; the app keeps running in the tray. */
 export const closeWidget = () => invoke<void>('close_widget');

@@ -73,10 +73,20 @@ pub fn get_mascot_state(state: State<AppState>) -> CmdResult<MascotState> {
     state.mascot_state().map_err(to_string)
 }
 
-/// Grows the widget to show the task panel, or shrinks it back to the duck.
+/// Opens the task panel above the chatbox, whose top is `bubble_top` logical
+/// px below the top of the duck widget.
+///
+/// Async on purpose: a sync command runs on the main thread, and creating a
+/// window there deadlocks on Windows (it waits for the event loop it blocks).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn open_panel(app: AppHandle, bubble_top: f64) {
+    window::open_panel(&app, bubble_top);
+}
+
+/// Closes the task panel.
 #[tauri::command]
-pub fn set_expanded(app: AppHandle, expanded: bool) {
-    window::set_expanded(&app, expanded);
+pub fn close_panel(app: AppHandle) {
+    window::close_panel(&app);
 }
 
 /// The widget's close button. The app keeps running in the tray.

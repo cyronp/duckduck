@@ -3,23 +3,30 @@
 //!
 //! It opens at startup and stays open. The page decides where the duck walks
 //! and calls `move_to`; this module keeps the window on the taskbar and inside
-//! the screen. It's compact (duck + chatbox) until the task panel is expanded,
-//! and then grows upward, centred on the duck. The close button destroys it and
-//! the tray icon brings it back where it was.
+//! the screen. The window never changes size: growing a WebView2 window upward
+//! shows its old frame at the new top for a moment, which made the duck and
+//! chatbox blink. The task panel is a second window (`tasks`) that shows just
+//! above the chatbox, centred on the duck. It's built hidden together with the
+//! duck and only shown and hidden after that, so it opens instantly instead of
+//! waiting for a new webview to load. The close button destroys both; the tray
+//! icon brings them back, with the duck where it was.
 
 use std::sync::Mutex;
 use std::time::Instant;
 
 use serde::Serialize;
 use tauri::{
-    webview::PageLoadEvent, window::Color, AppHandle, Manager, PhysicalPosition, PhysicalSize,
-    WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    webview::PageLoadEvent, window::Color, AppHandle, Emitter, Manager, PhysicalPosition,
+    PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 pub const LABEL: &str = "mascot";
+pub const PANEL_LABEL: &str = "tasks";
 /// Logical sizes (width, height).
 const COMPACT: (f64, f64) = (220.0, 200.0);
-const EXPANDED: (f64, f64) = (360.0, 580.0);
+const PANEL: (f64, f64) = (360.0, 420.0);
+/// Space between the panel window's bottom edge and the top of the chatbox.
+const PANEL_GAP: f64 = 8.0;
 /// Where the duck first appears: this far from the right edge, in logical px.
 const START_RIGHT_MARGIN: f64 = 8.0;
 /// Fully transparent: the page draws the duck and floating cards over the desktop.
@@ -28,10 +35,12 @@ const BACKGROUND: Color = Color(0, 0, 0, 0);
 
 #[derive(Default)]
 pub struct WindowState {
-    expanded: Mutex<bool>,
-    /// Left edge of the compact widget within the work area, in logical px.
+    /// Left edge of the duck widget within the work area, in logical px.
     /// `None` until first placed; kept across close/reopen.
     x: Mutex<Option<f64>>,
+    /// While the task panel is open: the top of the chatbox within the duck
+    /// widget, in logical px. The panel stands on it.
+    panel: Mutex<Option<f64>>,
 }
 
 /// What the page needs to plan the duck's walk.
@@ -39,9 +48,9 @@ pub struct WindowState {
 pub struct Stage {
     /// Work area width, in logical px.
     pub width: f64,
-    /// Compact widget width, in logical px.
+    /// Duck widget width, in logical px.
     pub widget_width: f64,
-    /// Current left edge of the compact widget.
+    /// Current left edge of the duck widget.
     pub x: f64,
 }
 
@@ -53,7 +62,7 @@ pub fn toggle(app: &AppHandle) {
     }
 }
 
-/// Opens the widget (or focuses it if it's already open). Starts compact.
+/// Opens the widget (or focuses it if it's already open).
 pub fn open(app: &AppHandle, focus: bool) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.show();
@@ -62,24 +71,59 @@ pub fn open(app: &AppHandle, focus: bool) {
         }
         return;
     }
-    *app.state::<WindowState>().expanded.lock().unwrap() = false;
     if let Err(e) = build(app, focus) {
         eprintln!("failed to open the duck widget: {e}");
     }
+    if app.get_webview_window(PANEL_LABEL).is_none() {
+        if let Err(e) = build_panel(app) {
+            eprintln!("failed to build the task panel: {e}");
+        }
+    }
 }
 
+/// Closes the duck and its task panel.
 pub fn close(window: &WebviewWindow) {
+    let app = window.app_handle();
+    close_panel(app);
+    if let Some(panel) = app.get_webview_window(PANEL_LABEL) {
+        let _ = panel.destroy();
+    }
     let _ = window.destroy();
 }
 
-/// Shows or hides the task panel by resizing the window, keeping it on the taskbar.
-pub fn set_expanded(app: &AppHandle, expanded: bool) {
-    *app.state::<WindowState>().expanded.lock().unwrap() = expanded;
+/// Opens the task panel above the chatbox, whose top is `bubble_top` logical
+/// px below the top of the duck widget. Focuses it if it's already open.
+pub fn open_panel(app: &AppHandle, bubble_top: f64) {
+    *app.state::<WindowState>().panel.lock().unwrap() = Some(bubble_top);
+    // Normally built hidden with the duck; build it now if that failed.
+    if app.get_webview_window(PANEL_LABEL).is_none() {
+        if let Err(e) = build_panel(app) {
+            eprintln!("failed to build the task panel: {e}");
+        }
+    }
+    let Some(panel) = app.get_webview_window(PANEL_LABEL) else {
+        *app.state::<WindowState>().panel.lock().unwrap() = None;
+        let _ = app.emit("panel-changed", false);
+        return;
+    };
+    // Place it while it's still hidden, so it never shows up in the wrong spot.
     reanchor(app);
+    let _ = panel.show();
+    let _ = panel.set_focus();
+    let _ = app.emit("panel-changed", true);
 }
 
-/// Moves the duck so the compact widget's left edge is at `x` (clamped to the
-/// work area). Returns the x actually used.
+/// Hides the task panel, if it's open. The window stays loaded for next time.
+pub fn close_panel(app: &AppHandle) {
+    *app.state::<WindowState>().panel.lock().unwrap() = None;
+    if let Some(panel) = app.get_webview_window(PANEL_LABEL) {
+        let _ = panel.hide();
+    }
+    let _ = app.emit("panel-changed", false);
+}
+
+/// Moves the duck so the widget's left edge is at `x` (clamped to the work
+/// area). Returns the x actually used.
 pub fn move_to(app: &AppHandle, x: f64) -> f64 {
     *app.state::<WindowState>().x.lock().unwrap() = Some(x);
     reanchor(app);
@@ -98,26 +142,44 @@ pub fn stage(app: &AppHandle) -> Option<Stage> {
     })
 }
 
-/// Re-applies size and position. Called on every change and on each background
-/// tick, so the widget follows taskbar and resolution changes.
+/// Re-applies size and position of the duck and the panel. Called on every
+/// change and on each background tick, so both follow taskbar and resolution
+/// changes.
 pub fn reanchor(app: &AppHandle) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
     let state = app.state::<WindowState>();
-    let expanded = *state.expanded.lock().unwrap();
-    let mut x = state.x.lock().unwrap();
-    match place(&window, expanded, *x) {
-        Ok(placed) => *x = placed,
-        Err(e) => eprintln!("failed to position the duck widget: {e}"),
+    let x = {
+        let mut x = state.x.lock().unwrap();
+        match place(&window, *x) {
+            Ok(placed) => *x = placed,
+            Err(e) => eprintln!("failed to position the duck widget: {e}"),
+        }
+        *x
+    };
+    let bubble_top = *state.panel.lock().unwrap();
+    if let (Some(x), Some(bubble_top), Some(panel)) =
+        (x, bubble_top, app.get_webview_window(PANEL_LABEL))
+    {
+        if let Err(e) = place_panel(&panel, x, bubble_top) {
+            eprintln!("failed to position the task panel: {e}");
+        }
     }
 }
 
-fn build(app: &AppHandle, focus: bool) -> tauri::Result<()> {
-    let started = Instant::now();
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
-        .title("Task Mascot")
-        .inner_size(COMPACT.0, COMPACT.1)
+/// A transparent, undecorated, always-on-top window showing the page. The page
+/// picks what to render from the window's label.
+fn builder<'a>(
+    app: &'a AppHandle,
+    label: &str,
+    title: &str,
+    (width, height): (f64, f64),
+    focus: bool,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+        .title(title)
+        .inner_size(width, height)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)
@@ -129,16 +191,22 @@ fn build(app: &AppHandle, focus: bool) -> tauri::Result<()> {
         .skip_taskbar(true)
         .focused(focus)
         .background_color(BACKGROUND)
-        .visible(false)
+        .visible(false);
+    // Avoids a white flash before the webview paints a transparent window.
+    #[cfg(windows)]
+    let builder = builder.no_redirection_bitmap(true);
+    builder
+}
+
+fn build(app: &AppHandle, focus: bool) -> tauri::Result<()> {
+    let started = Instant::now();
+    let window = builder(app, LABEL, "Task Mascot", COMPACT, focus)
         .on_page_load(move |_, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 eprintln!("duck widget ready in {} ms", started.elapsed().as_millis());
             }
-        });
-    // Avoids a white flash before the webview paints a transparent window.
-    #[cfg(windows)]
-    let builder = builder.no_redirection_bitmap(true);
-    let window = builder.build()?;
+        })
+        .build()?;
 
     reanchor(app);
     window.show()?;
@@ -148,47 +216,76 @@ fn build(app: &AppHandle, focus: bool) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Sizes the window and stands it on the bottom of the primary monitor's work
-/// area. `x` is the compact widget's left edge (defaults to the right corner);
-/// the expanded widget is centred on the same spot. Returns the clamped x.
-fn place(window: &WebviewWindow, expanded: bool, x: Option<f64>) -> tauri::Result<Option<f64>> {
-    let Some(monitor) = window.primary_monitor()? else {
-        return Ok(x);
-    };
-    let scale = monitor.scale_factor();
-    let area = monitor.work_area();
-    let area_width = area.size.width as f64 / scale;
+/// Builds the task panel hidden; `open_panel` places and shows it.
+fn build_panel(app: &AppHandle) -> tauri::Result<()> {
+    builder(app, PANEL_LABEL, "Tasks", PANEL, false).build()?;
+    Ok(())
+}
 
-    let max_x = (area_width - COMPACT.0).max(0.0);
-    let x = x.unwrap_or(max_x - START_RIGHT_MARGIN).clamp(0.0, max_x);
-    let (width, height) = if expanded { EXPANDED } else { COMPACT };
-    let left = if expanded {
-        (x + COMPACT.0 / 2.0 - width / 2.0).clamp(0.0, (area_width - width).max(0.0))
-    } else {
-        x
-    };
+/// The primary monitor's work area (origin and size, physical px) and its scale factor.
+type WorkArea = (PhysicalPosition<i32>, PhysicalSize<u32>, f64);
 
-    let size = PhysicalSize::new(
+fn work_area(window: &WebviewWindow) -> tauri::Result<Option<WorkArea>> {
+    Ok(window.primary_monitor()?.map(|monitor| {
+        let area = monitor.work_area();
+        (area.position, area.size, monitor.scale_factor())
+    }))
+}
+
+/// A logical size in physical px.
+fn physical((width, height): (f64, f64), scale: f64) -> PhysicalSize<u32> {
+    PhysicalSize::new(
         (width * scale).round() as u32,
         (height * scale).round() as u32,
-    );
-    let position = PhysicalPosition::new(
-        area.position.x + (left * scale).round() as i32,
-        area.position.y + area.size.height as i32 - size.height as i32,
-    );
+    )
+}
 
-    let current = window.outer_size()?;
-    if current == size {
-        // The common case: the duck taking a step.
-        window.set_position(position)?;
-    } else if size.height > current.height {
-        // Order the two calls so the in-between frame never overlaps the
-        // taskbar: when growing, move up first; when shrinking, resize first.
-        window.set_position(position)?;
+/// Moves the window, resizing it first only if its size changed (a new scale factor).
+fn apply(
+    window: &WebviewWindow,
+    size: PhysicalSize<u32>,
+    position: PhysicalPosition<i32>,
+) -> tauri::Result<()> {
+    if window.outer_size()? != size {
         window.set_size(size)?;
-    } else {
-        window.set_size(size)?;
-        window.set_position(position)?;
     }
+    window.set_position(position)
+}
+
+/// Stands the duck widget on the bottom of the primary monitor's work area.
+/// `x` is its left edge (defaults to the right corner). Returns the clamped x.
+fn place(window: &WebviewWindow, x: Option<f64>) -> tauri::Result<Option<f64>> {
+    let Some((origin, area, scale)) = work_area(window)? else {
+        return Ok(x);
+    };
+    let area_width = area.width as f64 / scale;
+    let max_x = (area_width - COMPACT.0).max(0.0);
+    let x = x.unwrap_or(max_x - START_RIGHT_MARGIN).clamp(0.0, max_x);
+
+    let size = physical(COMPACT, scale);
+    let position = PhysicalPosition::new(
+        origin.x + (x * scale).round() as i32,
+        origin.y + area.height as i32 - size.height as i32,
+    );
+    apply(window, size, position)?;
     Ok(Some(x))
+}
+
+/// Puts the panel's bottom edge just above the chatbox of the duck widget at
+/// `x`, centred on the duck and kept inside the work area.
+fn place_panel(panel: &WebviewWindow, x: f64, bubble_top: f64) -> tauri::Result<()> {
+    let Some((origin, area, scale)) = work_area(panel)? else {
+        return Ok(());
+    };
+    let area_width = area.width as f64 / scale;
+    let left = (x + COMPACT.0 / 2.0 - PANEL.0 / 2.0).clamp(0.0, (area_width - PANEL.0).max(0.0));
+
+    let size = physical(PANEL, scale);
+    let duck_top = origin.y + area.height as i32 - physical(COMPACT, scale).height as i32;
+    let bottom = duck_top + ((bubble_top - PANEL_GAP) * scale).round() as i32;
+    let position = PhysicalPosition::new(
+        origin.x + (left * scale).round() as i32,
+        (bottom - size.height as i32).max(origin.y),
+    );
+    apply(panel, size, position)
 }

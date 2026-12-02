@@ -1,23 +1,21 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  // The duck widget window: the duck and its chatbox. The task panel is a
+  // separate window (TaskPanel.svelte) that opens above the chatbox, so this
+  // window never resizes.
+  import { onMount } from 'svelte';
   import Mascot from './components/Mascot.svelte';
   import SpeechBubble from './components/SpeechBubble.svelte';
-  import AddTask from './components/AddTask.svelte';
-  import TaskList from './components/TaskList.svelte';
   import * as api from './lib/api';
   import { createWanderer, type Pose, type Wanderer } from './lib/wander';
 
-  let tasks = $state<api.Task[]>([]);
   let mascot = $state<api.MascotState | null>(null);
+  /** Whether the task panel window is open. */
   let expanded = $state(false);
-  /** What the open task panel shows: the list, or the new-task form. */
-  let view = $state<'list' | 'add'>('list');
+  let bubbleEl: HTMLDivElement;
   let hovered = $state(false);
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   let speaking = $state(false);
   let pose = $state<Pose>({ action: 'idle', facing: 'left', frame: 0 });
-  let now = $state(Date.now());
-  let error = $state<string | null>(null);
   let speakTimer: ReturnType<typeof setTimeout> | undefined;
   let wanderer: Wanderer | undefined;
   /** How far left of the bottom-right corner the duck may wander, in logical px. */
@@ -31,14 +29,11 @@
 
   async function refresh() {
     try {
-      const [list, state] = await Promise.all([api.listTasks(), api.getMascotState()]);
+      const state = await api.getMascotState();
       if (state.speech !== mascot?.speech) speak();
-      tasks = list;
       mascot = state;
-      now = Date.now();
-      error = null;
     } catch (e) {
-      error = String(e);
+      console.error(e);
     }
   }
 
@@ -48,42 +43,22 @@
     speakTimer = setTimeout(() => (speaking = false), 1600);
   }
 
-  // Mutations emit `tasks-changed`, which triggers `refresh`.
-  async function run(action: () => Promise<unknown>): Promise<boolean> {
+  async function run(action: () => Promise<unknown>) {
     try {
       await action();
-      return true;
     } catch (e) {
-      error = String(e);
-      return false;
+      console.error(e);
     }
   }
 
-  async function addTask(title: string, dueAt: string | null) {
-    const ok = await run(() => api.addTask(title, dueAt));
-    if (ok) view = 'list';
-    return ok;
-  }
-
-  // Grow the window before showing the panel, and hide the panel before
-  // shrinking, so the content never renders into a too-small window.
-  async function toggleTasks() {
-    if (expanded) {
-      expanded = false;
-      view = 'list';
-      await tick();
-      await run(() => api.setExpanded(false));
-    } else {
-      await run(() => api.setExpanded(true));
-      expanded = true;
-    }
+  // `panel-changed` sets `expanded`, also when the panel closes itself (Esc).
+  function toggleTasks() {
+    if (expanded) run(api.closePanel);
+    else run(() => api.openPanel(bubbleEl.getBoundingClientRect().top));
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !expanded) return;
-    // Esc steps back from the form to the list, then closes the panel.
-    if (view === 'add') view = 'list';
-    else toggleTasks();
+    if (event.key === 'Escape' && expanded) run(api.closePanel);
   }
 
   // The duck stands still while you're pointing at it or using the task panel.
@@ -106,7 +81,7 @@
   onMount(() => {
     refresh();
     const unlisten = api.onTasksChanged(refresh);
-    const clock = setInterval(() => (now = Date.now()), 30_000);
+    const unlistenPanel = api.onPanelChanged((open) => (expanded = open));
 
     api
       .getStage()
@@ -122,12 +97,12 @@
         wanderer.setPaused(expanded || hovered);
         wanderer.start();
       })
-      .catch((e) => (error = String(e)));
+      .catch(console.error);
 
     return () => {
       wanderer?.stop();
       unlisten.then((off) => off());
-      clearInterval(clock);
+      unlistenPanel.then((off) => off());
     };
   });
 </script>
@@ -135,29 +110,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="app">
-  {#if expanded}
-    <div class="panel-area">
-      <section class="panel pixel-box pop">
-        {#if view === 'add'}
-          <AddTask onAdd={addTask} onCancel={() => (view = 'list')} />
-        {:else}
-          <header>
-            <h2>Tasks</h2>
-            <button class="btn add-btn" onclick={() => (view = 'add')}>+ Add task</button>
-          </header>
-          <TaskList
-            {tasks}
-            {now}
-            onToggle={(id) => run(() => api.toggleTask(id))}
-            onDelete={(id) => run(() => api.deleteTask(id))}
-          />
-        {/if}
-        {#if error}<p class="error">{error}</p>{/if}
-      </section>
-    </div>
-  {/if}
-
-  <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
+  <div bind:this={bubbleEl} role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
     <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
       <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
         {expanded ? 'Hide' : 'Tasks'}
@@ -184,54 +137,11 @@
     gap: 8px;
     padding: 6px 6px 0;
   }
-  /* Fills the space above the chatbox; the card sits at its bottom. */
-  .panel-area {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    /* Room for the card's outline and drop shadow. */
-    padding: 3px 3px 14px;
-  }
-  /* One card: a header and a plain list that scrolls when it's long. */
-  .panel {
-    flex: 0 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .panel header {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 10px;
-    border-bottom: 2px solid var(--paper-2);
-  }
-  .panel h2 {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    text-transform: uppercase;
-  }
-  .add-btn {
-    font-size: 13px;
-    padding: 2px 10px;
-  }
   .duck-spot {
     flex-shrink: 0;
     display: flex;
     justify-content: center;
     margin-top: -4px;
-  }
-  .error {
-    flex-shrink: 0;
-    margin: 0;
-    padding: 6px 10px;
-    background: #ffe1dd;
-    color: #a3221a;
-    font-size: 13px;
   }
 
   .tasks-btn {
