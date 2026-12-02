@@ -119,6 +119,8 @@ mod tests {
             notified_at: None,
             source: "local".into(),
             external_id: None,
+            start_at: None,
+            properties: None,
         }
     }
 

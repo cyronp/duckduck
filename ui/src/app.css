@@ -77,3 +77,64 @@ input { user-select: text; }
   opacity: 0.4;
   cursor: default;
 }
+
+/* Pixel checkbox with a drawn 8x8 check mark. */
+input[type='checkbox'] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  cursor: pointer;
+}
+input[type='checkbox']:checked {
+  background: #7fdc85
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M1 4h1v1h1v1h1V5h1V4h1V3h1V2h1v1H7v1H6v1H5v1H4v1H3V6H2V5H1z' fill='%233a2a22'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+/* Disabled while a change is on its way (to Notion). */
+input[type='checkbox']:disabled {
+  cursor: progress;
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+
+/* Text fields in forms. */
+.form input:not([type='checkbox']),
+.form textarea,
+.form select {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--paper-2);
+}
+.form textarea {
+  resize: vertical;
+  user-select: text;
+}
+.form input:not([type='checkbox']):focus,
+.form textarea:focus,
+.form select:focus {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.form ::placeholder {
+  color: var(--muted);
+}
+
+/* A small colored tag: status, select options, due badges. */
+.chip {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}

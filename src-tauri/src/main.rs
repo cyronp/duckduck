@@ -3,6 +3,7 @@
 
 mod background;
 mod commands;
+mod notion;
 mod state;
 mod tray;
 mod window;
@@ -13,17 +14,27 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .manage(window::WindowState::default())
+        .manage(notion::NotionState::default())
         .invoke_handler(tauri::generate_handler![
             commands::list_tasks,
             commands::add_task,
+            commands::update_task,
             commands::toggle_task,
+            commands::edit_notion_task,
+            commands::notion_options,
             commands::delete_task,
             commands::get_mascot_state,
             commands::open_panel,
             commands::close_panel,
             commands::close_widget,
+            commands::notion_status,
+            commands::connect_notion,
+            commands::disconnect_notion,
+            commands::sync_notion,
+            commands::open_task_source,
             commands::get_stage,
             commands::move_widget,
+            commands::drag_widget,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -34,6 +45,8 @@ fn main() {
             window::open(app.handle(), false);
             // The first tick fires immediately: tooltip and toasts are current at startup.
             background::spawn(app.handle().clone());
+            // Syncs at startup (if connected), then every few minutes.
+            notion::spawn(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

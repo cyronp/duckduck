@@ -1,43 +1,83 @@
 <script lang="ts">
-  import type { Task } from '../lib/api';
+  import { isSynced, type Task } from '../lib/api';
+  import NotionIcon from './NotionIcon.svelte';
   import { relativeDue } from '../lib/time';
 
   let {
     tasks,
     now,
     onToggle,
-    onDelete,
+    onOpen,
+    onDetail,
   }: {
     tasks: Task[];
     now: number;
-    onToggle: (id: string) => void;
-    onDelete: (id: string) => void;
+    /** Resolves false if the task couldn't be changed. */
+    onToggle: (id: string) => Promise<boolean>;
+    /** Opens a synced task where it came from. */
+    onOpen: (id: string) => void;
+    /** Shows the task's full view. */
+    onDetail: (id: string) => void;
   } = $props();
 
-  // An 8x8 pixel check mark for the custom checkbox.
-  const check =
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M1 4h1v1h1v1h1V5h1V4h1V3h1V2h1v1H7v1H6v1H5v1H4v1H3V6H2V5H1z' fill='%233a2a22'/%3E%3C/svg%3E\")";
+  /** Tasks being checked off; Notion ones take a moment. */
+  let busy = $state(new Set<string>());
+
+  async function toggle(event: Event, task: Task) {
+    const input = event.currentTarget as HTMLInputElement;
+    busy = new Set(busy).add(task.id);
+    const ok = await onToggle(task.id);
+    const rest = new Set(busy);
+    rest.delete(task.id);
+    busy = rest;
+    // `checked` only follows the task when it changes, so put a failed click back.
+    if (!ok) input.checked = task.completed_at !== null;
+  }
 </script>
 
 {#if tasks.length === 0}
   <p class="empty">No tasks yet. Quack!</p>
 {:else}
-  <ul style="--check: {check}">
+  <ul>
     {#each tasks as task (task.id)}
       {@const done = task.completed_at !== null}
       {@const due = !done && task.due_at ? relativeDue(task.due_at, now) : null}
+      {@const synced = isSynced(task)}
       <li class:done>
+        <!-- Checking off a synced task also checks it off in Notion. -->
         <input
           type="checkbox"
           checked={done}
-          onchange={() => onToggle(task.id)}
-          aria-label="Mark “{task.title}” as {done ? 'not done' : 'done'}"
+          disabled={busy.has(task.id)}
+          onchange={(event) => toggle(event, task)}
+          title={synced ? `Mark as ${done ? 'not done' : 'done'} in Notion too` : undefined}
+          aria-label="Mark “{task.title}” as {done ? 'not done' : 'done'}{synced ? ' in Notion' : ''}"
         />
         <span class="title" title={task.title}>{task.title}</span>
         {#if due}
-          <span class="due {due.tone}">{due.text}</span>
+          <span class="chip due {due.tone}">{due.text}</span>
         {/if}
-        <button class="delete" onclick={() => onDelete(task.id)} aria-label="Delete “{task.title}”">x</button>
+        {#if task.source === 'notion'}
+          <button
+            class="icon source"
+            onclick={() => onOpen(task.id)}
+            title="Open in Notion"
+            aria-label="Open “{task.title}” in Notion"
+          >
+            <NotionIcon />
+          </button>
+        {/if}
+        <button
+          class="icon detail"
+          onclick={() => onDetail(task.id)}
+          title="Details"
+          aria-label="Show details of “{task.title}”"
+        >
+          <!-- A pixel chevron. -->
+          <svg width="8" height="14" viewBox="0 0 4 7" shape-rendering="crispEdges" aria-hidden="true">
+            <path d="M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM2 4h1v1H2zM1 5h1v1H1zM0 6h1v1H0z" fill="currentColor" />
+          </svg>
+        </button>
       </li>
     {/each}
   </ul>
@@ -77,25 +117,7 @@
     text-decoration: line-through;
   }
 
-  /* Pixel checkbox with a drawn check mark. */
-  input[type='checkbox'] {
-    appearance: none;
-    flex-shrink: 0;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    background: #fff;
-    box-shadow: inset 0 0 0 2px var(--ink);
-    cursor: pointer;
-  }
-  input[type='checkbox']:checked {
-    background: #7fdc85 var(--check) center / 12px no-repeat;
-  }
-
   .due {
-    flex-shrink: 0;
-    font-size: 12px;
-    padding: 1px 5px;
     background: var(--paper-2);
     color: var(--muted);
   }
@@ -107,26 +129,29 @@
     background: #ffb3aa;
     color: #8f1d14;
   }
-  .delete {
+  /* The Notion icon (opens the page) and the detail chevron. */
+  .icon {
     flex-shrink: 0;
+    display: grid;
+    place-items: center;
     width: 20px;
     height: 20px;
     padding: 0;
     border: 0;
     background: none;
-    font: inherit;
-    font-weight: 600;
     color: var(--muted);
     cursor: pointer;
-    opacity: 0;
   }
-  li:hover .delete,
-  .delete:focus-visible {
-    opacity: 1;
+  .source:hover,
+  .source:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -1px;
   }
-  .delete:hover {
+  .detail:hover,
+  .detail:focus-visible {
     background: var(--ink);
     color: var(--paper);
+    outline: none;
   }
   .empty {
     margin: 0;

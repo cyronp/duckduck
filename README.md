@@ -6,7 +6,7 @@ around with what it has to say about what's coming up or overdue, and its mood
 follows the state of your list. Press **Tasks** and your list opens on a card above
 it, with an **+ Add task** button that switches the card to a new-task form.
 
-This is the **MVP**: local tasks only, template speech, a pixel duck drawn in SVG.
+This is the **MVP**: local tasks plus a Notion sync (check tasks off from the app), template speech, a pixel duck drawn from a PNG sprite sheet.
 
 ## Run it
 
@@ -36,24 +36,87 @@ wherever it goes.
 
 - **Point at the duck or its chatbox** and it sits down to listen. **Click the
   duck** and it quacks.
+- **Drag the duck** anywhere on the screen. While it's held it panics: legs
+  kicking, wings flapping, trembling. Let go and it flutters slowly back down
+  to the taskbar, lands with a plop, and from then on wanders around the spot
+  it landed on. Picking it up closes the task card.
 
-- **Tasks** (in the chatbox) opens your list on a card just above it.
-  **+ Add task** swaps it for a form (title and an optional due date); adding
-  or **Cancel** brings the list back. The duck stays put while it's open.
-  `Esc` leaves the form, and **Hide** or `Esc` on the list closes the card.
+- **Tasks** (in the chatbox) swaps the chatbox for your list, on a card just
+  above the duck. **+ Add task** swaps it for a form (title, and optionally a
+  description, start and due date); adding or **Cancel** brings the list back.
+  The duck stays put while it's open. **x** or `Esc` on the list closes the
+  card and brings the chatbox back.
+- **›** at the end of a row opens the task's full view: a status badge, the
+  title, dates, description and, for a Notion task, all of its page's
+  properties. **Edit** opens a form for everything; **Delete** (asks once)
+  removes a local task. `Esc` steps back: from the form to the task, from the
+  task to the list.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
-  **Show duck** and **Quit**.
+  **Show duck**, **Sync Notion** and **Quit**.
 
 Tasks are stored in `%APPDATA%\com.taskmascot.desktop\tasks.db`.
+
+### Notion
+
+The Notion button in the task card's header connects a Notion database:
+
+1. Create an internal integration at notion.so/profile/integrations and copy its secret.
+2. In the database, **•••** → **Connections** → add the integration.
+3. Paste the secret and the database's link, then **Connect**.
+
+Its pages show up as tasks with the Notion icon; click the icon to open the
+page in Notion. They are pulled at startup,
+every 5 minutes, and on **Sync now** or the tray's **Sync Notion**.
+
+Changes made in the app go to Notion: checking a task off (or back on), and
+anything saved from its **Edit** form (title, text, numbers, selects, tags,
+status, dates, checkboxes, links, emails, phones). Only the fields you changed
+are sent, in one update, and the app shows the page as Notion sends it back.
+Text is edited as plain text, so saving a changed text field drops its
+formatting (bold, links, mentions). What Notion computes (formulas, rollups,
+created/edited times) and people, relations and files are shown but can't be
+edited here. Pages can't be deleted from the app.
+
+The properties the app uses for its own views are picked automatically:
+
+- **Title:** the database's title property.
+- **Description:** a text property named *Description*, *Notes*, *Summary* or
+  *Details*, else the first text property.
+- **Start:** a date property named *Start*, *Start date* or *Begin*.
+- **Due date:** another date property named *Due*, *Due date*, *Deadline* or
+  *Date*, else the first other date property. A date without a time is due at
+  23:59 that day. If it's a range, the task is due at its end and starts at its
+  start (unless there's a start property).
+- **Done:** a checkbox named *Done* or *Completed*, else a status property
+  (done = an option in its *Complete* group), else any checkbox. Checking a
+  status task off sets the first *Complete* option (usually *Done*);
+  unchecking it sets the first *To-do* option (usually *Not started*).
+
+Writing back needs the integration's **Update content** capability (on by
+default for new integrations). The database's schema (which properties hold
+what, and the options of selects and statuses) is saved with each sync, so the
+edit form works right after the app starts.
+
+Pending pages are synced, plus pages edited in the last week, so recently
+finished tasks still count for the duck. The secret is kept in Windows
+Credential Manager. **Disconnect** deletes it and removes the synced tasks
+from the app (the pages in Notion stay).
 
 ## Layout
 
 ```
 crates/core/      domain logic, no Tauri dependency (package `core`, lib `mascot_core`)
-  model.rs        Task, NewTask, Stats
-  db.rs           TaskRepo (rusqlite, bundled SQLite) + PRAGMA user_version migrations
+  model.rs        Task, NewTask, RemoteTask, Stats
+  db.rs           TaskRepo (rusqlite, bundled SQLite) + PRAGMA user_version migrations,
+                  update (local edits), sync_source (upsert + prune synced tasks),
+                  upsert_synced (one task after a write-back), settings table
+crates/notion/    Notion API client: reads tasks, writes edits back (package `notion`, lib `mascot_notion`)
+  lib.rs          Client: database lookup, schema, paginated data source query, page update; parse_database_id
+  mapping.rs      Schema + Mapping: picks title/description/start/due/done properties, builds the
+                  query filter, page → RemoteTask, done → page update
+  fields.rs       every page property as a Field (stored as the task's `properties` JSON), edits → page update
   stats.rs        compute_stats, next_task, tasks_to_notify, display_order (pure, take `now`)
   mood.rs         Mood, compute_mood, MoodTracker (hysteresis)
   speech.rs       SpeechGenerator trait + TemplateSpeech
@@ -62,14 +125,21 @@ src-tauri/
   tray.rs         tray icon, Show/Quit menu, click → toggle widget, tooltip
   window.rs       the duck widget (stands on the work area's bottom, walks) and the task panel window above it
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
-  commands.rs     task commands, get_mascot_state, open_panel, close_panel, close_widget, get_stage, move_widget
+  commands.rs     task commands (add/update/toggle/delete, edit_notion_task, notion_options), get_mascot_state,
+                  open_panel, close_panel, close_widget, get_stage, move_widget, drag_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
+  notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
-  src/lib/duck.ts pixel duck sprites: side-view body, legs, per-mood faces, poses
-  src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
+  src/lib/fields.ts status badge, Notion colors, field order, edit-form drafts; src/lib/time.ts date formats
+  src/assets/sprites/ duck.png + duck.json: the duck's sprite sheet (Aseprite "Hash" JSON)
+  src/lib/sprite.ts sprite sheet types + loader; src/lib/duck.ts loads the duck's sheet
+  src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking, panic when held, falling back down
+  src/lib/drag.ts  picking the duck up: click vs drag, latest-position-only window moves
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
-  src/components/ Mascot (renders the duck), SpeechBubble (the following chatbox), AddTask, TaskList
+  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), TaskList,
+                  TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput (edit a Notion
+                  task), FieldView (one property, read-only), NotionSettings (connect / sync / disconnect), NotionIcon
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,
@@ -99,18 +169,27 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   duck doesn't make it stand up for a step. While another always-on-top window
   (e.g. a fullscreen game) covers it, WebView2 pauses its timers and the duck
   stops walking until it's visible again.
+- **Dragging lifts the window off the taskbar.** Pointer events on the duck
+  (`drag.ts`) call `drag_widget(x, lift)`, where `lift` is how far above the
+  taskbar the window hangs; Rust clamps both to the primary monitor's work area
+  and every re-anchor keeps the lift. A press becomes a drag after 4 px, and the
+  pointer is captured only then, so a plain click still reaches the duck and
+  quacks. Only the latest position is sent, one call at a time. On release,
+  `wander.ts` flutters it down (speeding up to 220 px/s, in whole sprite
+  pixels) and re-centres its walking range on where it landed. Reopening the
+  widget always puts it back on the taskbar.
 - **The task panel is its own window.** It used to be the duck window growing
   to 360×580, but a WebView2 window that grows upward shows its old frame at
   the new top for a moment, so the duck and chatbox blinked. Now **Tasks**
-  calls `open_panel` with the chatbox's top edge, and Rust shows a 360×420
-  `tasks` window whose bottom sits just above the chatbox, centred on the duck
-  and kept on screen. The duck window never resizes. The panel window is built
+  calls `open_panel` with the duck's top edge, and Rust shows a 360×420
+  `tasks` window whose bottom sits just above the duck, centred on it and kept
+  on screen. The duck page hides the chatbox while the panel is open. The duck window never resizes. The panel window is built
   hidden together with the duck and only shown and hidden after that: building
   it on demand meant waiting for a new webview to load on every click. That
   costs one more WebView2 renderer while the duck is open. `open_panel` is an
   async command because creating a window from a sync command deadlocks on
   Windows. Rust emits `panel-changed` so the duck page knows to sit still and
-  show **Hide**, and the panel goes back to the list each time it's hidden.
+  hide the chatbox, and the panel goes back to the list each time it's hidden.
 - **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
   sit, plop down and flap more. Alert and worried ducks pace and look around.
   Desperate ducks run and hop. Sleeping ducks doze with Z's. Movement uses
@@ -148,15 +227,24 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   `no_redirection_bitmap` avoids a white flash. Only the duck and the pixel cards
   are drawn. The window is still a rectangle for input, so clicks on the
   see-through gaps go to the widget, not to what's behind it. When the panel is
-  open, the task card sits just above the chatbox, so a short list leaves the
+  open, the task card sits just above the duck, so a short list leaves the
   empty space at the top.
 - **Pixel style.** The duck is an original 24×21 side-view sprite in the
-  chunky-outline style of classic pixel ducks, hand-drawn as character grids in
-  `ui/src/lib/duck.ts`. It has two walking leg frames, a raised-wing frame, an
+  chunky-outline style of classic pixel ducks, kept in the sprite sheet
+  `ui/src/assets/sprites/duck.png`. It has two walking leg frames, a raised-wing frame, an
   open beak (quack/talk), a closed eye (blink, plop, sleep) and per-mood
   overlays: blush, happy ^ eye, wide eyes, brows, sweat, tears, sparkle, Z's. It
-  faces right by mirroring. It's rendered as SVG rects with
-  `shape-rendering: crispEdges`. The cards use notched box-shadow outlines with
+  faces right by mirroring. `Mascot.svelte` stacks these layers with the
+  `Sprite` component, scaled 3x with `image-rendering: pixelated`.
+- **Editing the duck.** Each frame of `duck.png` is a full 24×21 layer of the
+  same canvas, laid out in a 4-column grid, so any pixel editor works. In
+  Aseprite, *File → Import Sprite Sheet* with 24×21 cells. `duck.json` maps
+  frame names to their cells, in Aseprite's "Hash" export format; trimmed or
+  packed sheets work too, since `Sprite` honours `spriteSourceSize`. To export
+  from an `.aseprite` file with one layer per frame name:
+  `aseprite -b duck.aseprite --split-layers --ignore-empty --filename-format "{layer}" --sheet duck.png --data duck.json --format json-hash`.
+  Frame names are type-checked: a missing frame (say `face-<mood>` for a new
+  mood) fails `npm run check`. The cards use notched box-shadow outlines with
   hard drop shadows. The font is Pixelify Sans (OFL), bundled through
   `@fontsource`, so nothing is fetched at runtime.
 - **`Mascot` interface grew.** Besides `mood` and `speaking` it now takes
@@ -204,7 +292,7 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - **x** destroys the window and the process keeps running. This was pressed
   through UI Automation, without mouse clicks.
 - The separate task panel window was checked in a browser with stubbed Tauri
-  calls: the panel page renders, **Tasks** sends the chatbox top to
+  calls: the panel page renders, **Tasks** sends the duck's top to
   `open_panel`, and `Esc` calls `close_panel`. Showing it in the real app, and
   the Baseline memory with the extra webview, haven't been measured yet.
 - Every mood and pose of the sprite was rendered and checked side by side.

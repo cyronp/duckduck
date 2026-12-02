@@ -6,14 +6,15 @@ use tauri::{
     AppHandle,
 };
 
-use crate::window;
+use crate::{notion, window};
 
 pub const TRAY_ID: &str = "main";
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Show duck", true, None::<&str>)?;
+    let sync = MenuItem::with_id(app, "sync-notion", "Sync Notion", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &sync, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Task Mascot")
@@ -21,6 +22,13 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => window::open(app, true),
+            // Does nothing until Notion is connected from the task panel.
+            "sync-notion" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    notion::sync(&app).await;
+                });
+            }
             // `exit` requests exit with Some(code), which main.rs lets through.
             "quit" => app.exit(0),
             _ => {}

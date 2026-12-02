@@ -1,25 +1,61 @@
 <script lang="ts">
   // The duck widget window: the duck and its chatbox. The task panel is a
-  // separate window (TaskPanel.svelte) that opens above the chatbox, so this
-  // window never resizes.
+  // separate window (TaskPanel.svelte) that takes the chatbox's place above the
+  // duck while it's open, so this window never resizes.
   import { onMount } from 'svelte';
   import Mascot from './components/Mascot.svelte';
   import SpeechBubble from './components/SpeechBubble.svelte';
   import * as api from './lib/api';
+  import { createDrag } from './lib/drag';
   import { createWanderer, type Pose, type Wanderer } from './lib/wander';
 
   let mascot = $state<api.MascotState | null>(null);
   /** Whether the task panel window is open. */
   let expanded = $state(false);
-  let bubbleEl: HTMLDivElement;
+  let duckEl: HTMLDivElement;
   let hovered = $state(false);
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
   let speaking = $state(false);
   let pose = $state<Pose>({ action: 'idle', facing: 'left', frame: 0 });
   let speakTimer: ReturnType<typeof setTimeout> | undefined;
   let wanderer: Wanderer | undefined;
-  /** How far left of the bottom-right corner the duck may wander, in logical px. */
+  /** How far the duck may wander from its spot, in logical px. */
   const ROAM = 240;
+  /** The furthest right the widget's left edge can go; known once the stage is. */
+  let right = 0;
+  /** Where the widget is, kept up to date by every move. */
+  let position: api.Placed = { x: 0, lift: 0 };
+
+  async function move(x: number) {
+    position = { ...position, x: await api.moveWidget(x) };
+    return position.x;
+  }
+
+  async function place(x: number, lift: number) {
+    position = await api.dragWidget(x, lift);
+    return position;
+  }
+
+  /** The stretch of taskbar the duck walks: ROAM px around `x`, kept on screen. */
+  function rangeAround(x: number) {
+    const min = Math.min(Math.max(0, x - ROAM / 2), Math.max(0, right - ROAM));
+    return { min, max: Math.min(right, min + ROAM) };
+  }
+
+  // Dragging the duck: it panics while held, then flutters back down to the
+  // taskbar and makes wherever it landed its new spot to wander around.
+  const drag = createDrag({
+    position: () => position,
+    place,
+    onGrab() {
+      wanderer?.grab();
+      if (expanded) run(api.closePanel);
+    },
+    onDrop(at) {
+      wanderer?.setRange(rangeAround(at.x));
+      wanderer?.drop(at);
+    },
+  });
 
   const mood = $derived(mascot?.mood ?? 'happy');
   const pending = $derived(mascot?.stats.pending ?? 0);
@@ -51,10 +87,11 @@
     }
   }
 
-  // `panel-changed` sets `expanded`, also when the panel closes itself (Esc).
-  function toggleTasks() {
-    if (expanded) run(api.closePanel);
-    else run(() => api.openPanel(bubbleEl.getBoundingClientRect().top));
+  // `panel-changed` sets `expanded`, also when the panel closes itself (Esc or
+  // its close button). The panel stands right above the duck, where the
+  // chatbox was: the chatbox is hidden while the panel is open.
+  function openTasks() {
+    run(() => api.openPanel(duckEl.getBoundingClientRect().top));
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -81,20 +118,33 @@
   onMount(() => {
     refresh();
     const unlisten = api.onTasksChanged(refresh);
-    const unlistenPanel = api.onPanelChanged((open) => (expanded = open));
+    const unlistenPanel = api.onPanelChanged((open) => {
+      expanded = open;
+      // The chatbox goes away under the cursor without a mouseleave, so don't
+      // let it keep the duck sitting after the panel closes.
+      if (open) {
+        clearTimeout(leaveTimer);
+        hovered = false;
+      }
+    });
 
     api
       .getStage()
       .then((stage) => {
-        const right = Math.max(0, stage.width - stage.widget_width);
+        right = Math.max(0, stage.width - stage.widget_width);
+        position = { x: stage.x, lift: stage.lift };
         wanderer = createWanderer({
-          move: api.moveWidget,
+          move,
+          place,
           onPose: (p) => (pose = p),
           mood: () => mood,
+          // It starts out in the bottom-right corner.
           range: { min: Math.max(0, right - ROAM), max: right },
           x: stage.x,
         });
         wanderer.setPaused(expanded || hovered);
+        // Reloaded mid-air (the window keeps its spot): fall back down.
+        if (stage.lift > 0) wanderer.drop(position);
         wanderer.start();
       })
       .catch(console.error);
@@ -110,19 +160,41 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="app">
-  <div bind:this={bubbleEl} role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
-    <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
-      <button class="tasks-btn" class:open={expanded} onclick={toggleTasks} aria-expanded={expanded}>
-        {expanded ? 'Hide' : 'Tasks'}
-        <span class="count">{pending}</span>
-        {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
-      </button>
-    </SpeechBubble>
-  </div>
+  {#if !expanded}
+    <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
+      <SpeechBubble text={mascot?.speech ?? '…'} {mood} {tailOffset} onClose={() => run(api.closeWidget)}>
+        <button class="tasks-btn" onclick={openTasks}>
+          Tasks
+          <span class="count">{pending}</span>
+          {#if overdue > 0}<span class="count late" title="{overdue} overdue">{overdue}!</span>{/if}
+        </button>
+      </SpeechBubble>
+    </div>
+  {/if}
 
   <div class="duck-spot">
-    <div role="presentation" onmouseenter={() => hover(true)} onmouseleave={() => hover(false)}>
-      <Mascot {mood} {speaking} action={pose.action} facing={pose.facing} frame={pose.frame} onPoke={() => wanderer?.poke()} />
+    <div
+      bind:this={duckEl}
+      class="grab"
+      class:held={pose.action === 'scared'}
+      role="presentation"
+      onmouseenter={() => hover(true)}
+      onmouseleave={() => hover(false)}
+      onpointerdown={drag.pointerdown}
+      onpointermove={drag.pointermove}
+      onpointerup={drag.pointerup}
+      onpointercancel={drag.pointerup}
+    >
+      <Mascot
+        {mood}
+        {speaking}
+        action={pose.action}
+        facing={pose.facing}
+        frame={pose.frame}
+        onPoke={() => {
+          if (!drag.wasDrag()) wanderer?.poke();
+        }}
+      />
     </div>
   </div>
 </div>
@@ -143,6 +215,14 @@
     justify-content: center;
     margin-top: -4px;
   }
+  /* The pointer drags the duck, not the page. */
+  .grab {
+    touch-action: none;
+  }
+  .grab.held,
+  .grab.held :global(.poke) {
+    cursor: grabbing;
+  }
 
   .tasks-btn {
     display: inline-flex;
@@ -162,8 +242,7 @@
       inset -2px -2px 0 0 #e0a800,
       0 0 0 2px var(--ink);
   }
-  .tasks-btn:active,
-  .tasks-btn.open {
+  .tasks-btn:active {
     box-shadow:
       inset 2px 2px 0 0 #e0a800,
       0 0 0 2px var(--ink);

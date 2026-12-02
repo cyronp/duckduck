@@ -8,7 +8,7 @@ pub mod speech;
 pub mod stats;
 
 pub use db::{DbError, TaskRepo};
-pub use model::{NewTask, Stats, Task};
+pub use model::{NewTask, RemoteTask, Stats, SyncSummary, Task};
 pub use mood::{compute_mood, Mood, MoodTracker};
 pub use speech::{SpeechGenerator, TemplateSpeech};
 pub use stats::{compute_stats, display_order, next_task, tasks_to_notify};

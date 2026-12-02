@@ -3,10 +3,14 @@
 //! Arguments use snake_case (`due_at`) to match the documented contract instead
 //! of Tauri's default camelCase.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Local, Utc};
 use mascot_core::{display_order, NewTask, Task};
-use tauri::{AppHandle, State};
+use mascot_notion::{Choice, FieldEdit};
+use tauri::{AppHandle, Manager, State};
 
+use crate::notion::{self, NotionStatus};
 use crate::state::{refresh, AppState, MascotState};
 use crate::window;
 
@@ -14,6 +18,39 @@ type CmdResult<T> = Result<T, String>;
 
 fn to_string(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// An optional RFC 3339 date from the page; blank means none.
+fn parse_date(value: Option<String>, what: &str) -> CmdResult<Option<DateTime<Utc>>> {
+    value
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
+        .transpose()
+        .map_err(|e| format!("invalid {what} date: {e}"))
+}
+
+/// A local task's fields as the add and edit forms send them.
+fn task_fields(
+    title: String,
+    notes: Option<String>,
+    start_at: Option<String>,
+    due_at: Option<String>,
+) -> CmdResult<NewTask> {
+    Ok(NewTask {
+        title,
+        notes,
+        start_at: parse_date(start_at, "start")?,
+        due_at: parse_date(due_at, "due")?,
+    })
+}
+
+fn get_task(app: &AppHandle, id: &str) -> CmdResult<Task> {
+    app.state::<AppState>()
+        .repo
+        .lock()
+        .unwrap()
+        .get(id)
+        .map_err(to_string)
 }
 
 #[tauri::command]
@@ -27,18 +64,11 @@ pub fn add_task(
     app: AppHandle,
     state: State<AppState>,
     title: String,
+    notes: Option<String>,
+    start_at: Option<String>,
     due_at: Option<String>,
 ) -> CmdResult<Task> {
-    let due_at = due_at
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
-        .transpose()
-        .map_err(|e| format!("invalid due date: {e}"))?;
-    let new = NewTask {
-        title,
-        notes: None,
-        due_at,
-    };
+    let new = task_fields(title, notes, start_at, due_at)?;
     let task = state
         .repo
         .lock()
@@ -49,9 +79,57 @@ pub fn add_task(
     Ok(task)
 }
 
+/// Replaces a local task's title, description and dates.
 #[tauri::command(rename_all = "snake_case")]
-pub fn toggle_task(app: AppHandle, state: State<AppState>, id: String) -> CmdResult<Task> {
+pub fn update_task(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    title: String,
+    notes: Option<String>,
+    start_at: Option<String>,
+    due_at: Option<String>,
+) -> CmdResult<Task> {
+    let edit = task_fields(title, notes, start_at, due_at)?;
     let task = state
+        .repo
+        .lock()
+        .unwrap()
+        .update(&id, edit)
+        .map_err(to_string)?;
+    refresh(&app);
+    Ok(task)
+}
+
+/// Saves edited fields of a Notion task to its page, then here.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn edit_notion_task(app: AppHandle, id: String, edits: Vec<FieldEdit>) -> CmdResult<Task> {
+    let task = get_task(&app, &id)?;
+    if task.source != notion::SOURCE {
+        return Err("this task isn't from Notion".into());
+    }
+    notion::edit(&app, &task, &edits).await
+}
+
+/// The options of the Notion database's select, multi-select and status
+/// properties, by property name.
+#[tauri::command]
+pub async fn notion_options(app: AppHandle) -> CmdResult<BTreeMap<String, Vec<Choice>>> {
+    notion::options(&app).await
+}
+
+/// Checks a task off, or back on. A Notion task is changed in Notion first,
+/// and here only once Notion took it.
+///
+/// Async so the Notion request doesn't run on the main thread.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn toggle_task(app: AppHandle, id: String) -> CmdResult<Task> {
+    let task = get_task(&app, &id)?;
+    if task.source == notion::SOURCE {
+        return notion::set_done(&app, &task, !task.is_done()).await;
+    }
+    let task = app
+        .state::<AppState>()
         .repo
         .lock()
         .unwrap()
@@ -73,14 +151,14 @@ pub fn get_mascot_state(state: State<AppState>) -> CmdResult<MascotState> {
     state.mascot_state().map_err(to_string)
 }
 
-/// Opens the task panel above the chatbox, whose top is `bubble_top` logical
-/// px below the top of the duck widget.
+/// Opens the task panel above the duck, whose top is `anchor_top` logical px
+/// below the top of the duck widget.
 ///
 /// Async on purpose: a sync command runs on the main thread, and creating a
 /// window there deadlocks on Windows (it waits for the event loop it blocks).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn open_panel(app: AppHandle, bubble_top: f64) {
-    window::open_panel(&app, bubble_top);
+pub async fn open_panel(app: AppHandle, anchor_top: f64) {
+    window::open_panel(&app, anchor_top);
 }
 
 /// Closes the task panel.
@@ -95,6 +173,46 @@ pub fn close_widget(window: tauri::WebviewWindow) {
     window::close(&window);
 }
 
+#[tauri::command]
+pub fn notion_status(app: AppHandle) -> NotionStatus {
+    notion::status(&app)
+}
+
+/// Checks the integration secret and database link, saves them and syncs.
+/// `database` is a link to the database or its id.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn connect_notion(
+    app: AppHandle,
+    token: String,
+    database: String,
+) -> CmdResult<NotionStatus> {
+    notion::connect(&app, &token, &database).await
+}
+
+/// Forgets the token and removes the synced tasks.
+#[tauri::command]
+pub async fn disconnect_notion(app: AppHandle) -> CmdResult<NotionStatus> {
+    notion::disconnect(&app).await
+}
+
+/// Syncs now. A failure is reported in the returned status's `last_error`.
+#[tauri::command]
+pub async fn sync_notion(app: AppHandle) -> NotionStatus {
+    notion::sync(&app).await
+}
+
+/// Opens a synced task where it came from (its Notion page). The link is built
+/// here from the stored page id, so the page can't open arbitrary URLs.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_task_source(state: State<AppState>, id: String) -> CmdResult<()> {
+    let task = state.repo.lock().unwrap().get(&id).map_err(to_string)?;
+    let url = match (task.source.as_str(), task.external_id.as_deref()) {
+        ("notion", Some(page_id)) => mascot_notion::page_url(page_id),
+        _ => return Err("this task wasn't synced from anywhere".into()),
+    };
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(to_string)
+}
+
 /// Work-area width and the widget's current spot, so the page can plan walks.
 #[tauri::command]
 pub fn get_stage(app: AppHandle) -> CmdResult<window::Stage> {
@@ -105,4 +223,12 @@ pub fn get_stage(app: AppHandle) -> CmdResult<window::Stage> {
 #[tauri::command]
 pub fn move_widget(app: AppHandle, x: f64) -> f64 {
     window::move_to(&app, x)
+}
+
+/// Moves the widget anywhere over the work area: left edge at `x`, `lift` px
+/// above the taskbar (while it's dragged, and as it falls back down). Returns
+/// where it ended up after clamping.
+#[tauri::command]
+pub fn drag_widget(app: AppHandle, x: f64, lift: f64) -> window::Placed {
+    window::drag_to(&app, x, lift)
 }
