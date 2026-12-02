@@ -198,6 +198,13 @@ struct RichText {
     plain_text: String,
 }
 
+/// The web link to a page, from its id. Notion's desktop app takes these
+/// links over when it's set to open them; otherwise they open in the browser.
+pub fn page_url(page_id: &str) -> String {
+    let compact: String = page_id.chars().filter(|c| *c != '-').collect();
+    format!("https://www.notion.so/{compact}")
+}
+
 /// Extracts a database id from a Notion link (`notion.so/…/Tasks-<id>?v=…`)
 /// or a bare id, with or without dashes. Returns it in dashed UUID form.
 pub fn parse_database_id(input: &str) -> Option<String> {
@@ -239,6 +246,14 @@ mod tests {
         ] {
             assert_eq!(parse_database_id(input).as_deref(), Some(ID), "{input}");
         }
+    }
+
+    #[test]
+    fn page_url_uses_the_compact_id() {
+        assert_eq!(
+            page_url(ID),
+            "https://www.notion.so/a8aec43384f447ed84390e8e42c2e089"
+        );
     }
 
     #[test]

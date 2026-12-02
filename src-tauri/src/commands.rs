@@ -124,6 +124,18 @@ pub async fn sync_notion(app: AppHandle) -> NotionStatus {
     notion::sync(&app).await
 }
 
+/// Opens a synced task where it came from (its Notion page). The link is built
+/// here from the stored page id, so the page can't open arbitrary URLs.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_task_source(state: State<AppState>, id: String) -> CmdResult<()> {
+    let task = state.repo.lock().unwrap().get(&id).map_err(to_string)?;
+    let url = match (task.source.as_str(), task.external_id.as_deref()) {
+        ("notion", Some(page_id)) => mascot_notion::page_url(page_id),
+        _ => return Err("this task wasn't synced from anywhere".into()),
+    };
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(to_string)
+}
+
 /// Work-area width and the widget's current spot, so the page can plan walks.
 #[tauri::command]
 pub fn get_stage(app: AppHandle) -> CmdResult<window::Stage> {

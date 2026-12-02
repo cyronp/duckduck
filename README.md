@@ -56,7 +56,8 @@ The Notion button in the task card's header connects a Notion database:
 2. In the database, **•••** → **Connections** → add the integration.
 3. Paste the secret and the database's link, then **Connect**.
 
-Its pages show up as tasks with the Notion icon. They are pulled at startup,
+Its pages show up as tasks with the Notion icon; click the icon to open the
+page in Notion. They are pulled at startup,
 every 5 minutes, and on **Sync now** or the tray's **Sync Notion**. In the app
 they're read-only: rename, reschedule or check them off in Notion. The
 properties are picked automatically:

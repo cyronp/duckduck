@@ -8,11 +8,14 @@
     now,
     onToggle,
     onDelete,
+    onOpen,
   }: {
     tasks: Task[];
     now: number;
     onToggle: (id: string) => void;
     onDelete: (id: string) => void;
+    /** Opens a synced task where it came from. */
+    onOpen: (id: string) => void;
   } = $props();
 
   // An 8x8 pixel check mark for the custom checkbox.
@@ -48,7 +51,14 @@
         {/if}
         <span class="title" title={task.title}>{task.title}</span>
         {#if task.source === 'notion'}
-          <NotionIcon title="From Notion" />
+          <button
+            class="source"
+            onclick={() => onOpen(task.id)}
+            title="Open in Notion"
+            aria-label="Open “{task.title}” in Notion"
+          >
+            <NotionIcon />
+          </button>
         {/if}
         {#if due}
           <span class="due {due.tone}">{due.text}</span>
@@ -130,6 +140,23 @@
   .due.overdue {
     background: #ffb3aa;
     color: #8f1d14;
+  }
+  /* The Notion icon, as a button that opens the task's page. */
+  .source {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .source:hover,
+  .source:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -1px;
   }
   /* Keeps due badges aligned on rows without a delete button. */
   .delete-spacer {

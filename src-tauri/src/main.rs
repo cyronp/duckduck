@@ -28,6 +28,7 @@ fn main() {
             commands::connect_notion,
             commands::disconnect_notion,
             commands::sync_notion,
+            commands::open_task_source,
             commands::get_stage,
             commands::move_widget,
         ])

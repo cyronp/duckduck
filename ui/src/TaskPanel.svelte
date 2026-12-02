@@ -92,6 +92,7 @@
         {now}
         onToggle={(id) => run(() => api.toggleTask(id))}
         onDelete={(id) => run(() => api.deleteTask(id))}
+        onOpen={(id) => run(() => api.openTaskSource(id))}
       />
     {/if}
     {#if error}<p class="error">{error}</p>{/if}

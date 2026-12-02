@@ -65,6 +65,9 @@ export const closeWidget = () => invoke<void>('close_widget');
 /** Tasks from another source than `local` are read-only in the app. */
 export const isSynced = (task: Task) => task.source !== 'local';
 
+/** Opens a synced task's page (e.g. in Notion). */
+export const openTaskSource = (id: string) => invoke<void>('open_task_source', { id });
+
 export interface NotionStatus {
   connected: boolean;
   database_title: string | null;
