@@ -6,7 +6,7 @@ around with what it has to say about what's coming up or overdue, and its mood
 follows the state of your list. Press **Tasks** and your list opens on a card above
 it, with an **+ Add task** button that switches the card to a new-task form.
 
-This is the **MVP**: local tasks plus a read-only Notion sync, template speech, a pixel duck drawn in SVG.
+This is the **MVP**: local tasks plus a read-only Notion sync, template speech, a pixel duck drawn from a PNG sprite sheet.
 
 ## Run it
 
@@ -96,10 +96,11 @@ src-tauri/
   notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
-  src/lib/duck.ts pixel duck sprites: side-view body, legs, per-mood faces, poses
+  src/assets/sprites/ duck.png + duck.json: the duck's sprite sheet (Aseprite "Hash" JSON)
+  src/lib/sprite.ts sprite sheet types + loader; src/lib/duck.ts loads the duck's sheet
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
-  src/components/ Mascot (renders the duck), SpeechBubble (the following chatbox), AddTask, TaskList,
+  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), AddTask, TaskList,
                   NotionSettings (connect / sync / disconnect), NotionIcon
 ```
 
@@ -182,12 +183,21 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   open, the task card sits just above the chatbox, so a short list leaves the
   empty space at the top.
 - **Pixel style.** The duck is an original 24×21 side-view sprite in the
-  chunky-outline style of classic pixel ducks, hand-drawn as character grids in
-  `ui/src/lib/duck.ts`. It has two walking leg frames, a raised-wing frame, an
+  chunky-outline style of classic pixel ducks, kept in the sprite sheet
+  `ui/src/assets/sprites/duck.png`. It has two walking leg frames, a raised-wing frame, an
   open beak (quack/talk), a closed eye (blink, plop, sleep) and per-mood
   overlays: blush, happy ^ eye, wide eyes, brows, sweat, tears, sparkle, Z's. It
-  faces right by mirroring. It's rendered as SVG rects with
-  `shape-rendering: crispEdges`. The cards use notched box-shadow outlines with
+  faces right by mirroring. `Mascot.svelte` stacks these layers with the
+  `Sprite` component, scaled 3x with `image-rendering: pixelated`.
+- **Editing the duck.** Each frame of `duck.png` is a full 24×21 layer of the
+  same canvas, laid out in a 4-column grid, so any pixel editor works. In
+  Aseprite, *File → Import Sprite Sheet* with 24×21 cells. `duck.json` maps
+  frame names to their cells, in Aseprite's "Hash" export format; trimmed or
+  packed sheets work too, since `Sprite` honours `spriteSourceSize`. To export
+  from an `.aseprite` file with one layer per frame name:
+  `aseprite -b duck.aseprite --split-layers --ignore-empty --filename-format "{layer}" --sheet duck.png --data duck.json --format json-hash`.
+  Frame names are type-checked: a missing frame (say `face-<mood>` for a new
+  mood) fails `npm run check`. The cards use notched box-shadow outlines with
   hard drop shadows. The font is Pixelify Sans (OFL), bundled through
   `@fontsource`, so nothing is fetched at runtime.
 - **`Mascot` interface grew.** Besides `mood` and `speaking` it now takes

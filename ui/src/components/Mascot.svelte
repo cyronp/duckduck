@@ -1,12 +1,17 @@
 <!--
-  The mascot: a side-view pixel duck. All of its art lives here and in
-  lib/duck.ts. A Rive animation can replace it later behind the same interface:
-  `mood` and `speaking`, plus `action`/`facing`/`frame` from lib/wander.ts.
+  The mascot: a side-view pixel duck, drawn from the sprite sheet in
+  assets/sprites (see lib/duck.ts) as stacked layers. A Rive animation can
+  replace it later behind the same interface: `mood` and `speaking`, plus
+  `action`/`facing`/`frame` from lib/wander.ts.
 -->
 <script lang="ts">
   import type { Mood } from '../lib/api';
   import type { Action, Facing } from '../lib/wander';
-  import { H, W, sprite, type Run } from '../lib/duck';
+  import { H, W, duck } from '../lib/duck';
+  import Sprite from './Sprite.svelte';
+
+  /** Screen px per sprite pixel. lib/wander.ts steps the duck by the same amount. */
+  const SCALE = 3;
 
   let {
     mood,
@@ -29,53 +34,53 @@
   const wingUp = $derived(action === 'flap' && frame % 2 === 0);
   // Sitting lowers the body onto the ground; walking bobs it every other step.
   const bodyOffset = $derived(grounded ? 3 : action === 'walk' ? frame % 2 : 0);
-  const legs = $derived(action === 'walk' ? sprite.legs[frame % 2] : sprite.legs[0]);
+  const legs = $derived(action === 'walk' && frame % 2 === 1 ? 'legs-1' : 'legs-0');
 </script>
 
-{#snippet pixels(runs: Run[])}
-  {#each runs as r}<rect x={r.x} y={r.y} width={r.w} height="1" fill={r.fill} />{/each}
-{/snippet}
-
 <button class="poke" onclick={onPoke} aria-label="Poke the duck">
-  <svg
+  <!-- A (W+2) x (H+4) box: room for the z's above the head and the shake. -->
+  <div
     class="duck {action} {mood}"
-    viewBox="-1 -4 {W + 2} {H + 4}"
-    shape-rendering="crispEdges"
+    style:--px="{SCALE}px"
+    style:--w={W}
+    style:--h={H}
     role="img"
     aria-label="Duck looking {mood}"
   >
-    <g transform={facing === 'right' ? `translate(${W} 0) scale(-1 1)` : undefined}>
-      <g class="hopper">
+    <div class="stage" class:flip={facing === 'right'}>
+      <div class="layer hopper">
         {#if !grounded}
-          {@render pixels(legs)}
+          <Sprite sheet={duck} frame={legs} scale={SCALE} />
         {/if}
-        <g class:plop={action === 'flop'} style="transform: translateY({bodyOffset}px)">
-          {@render pixels(action === 'flap' ? sprite.bodyWingless : sprite.body)}
-          {@render pixels(sprite.face[mood])}
+        <div class="layer" class:plop={action === 'flop'} style:--dy={bodyOffset}>
+          <Sprite sheet={duck} frame={action === 'flap' ? 'body-wingless' : 'body'} scale={SCALE} />
+          <Sprite sheet={duck} frame="face-{mood}" scale={SCALE} />
           {#if eyesShut}
-            {@render pixels(sprite.eyeShut)}
+            <Sprite sheet={duck} frame="eye-shut" scale={SCALE} />
           {:else if mood !== 'proud'}
-            <g class="blink">{@render pixels(sprite.eyeShut)}</g>
+            <div class="layer blink"><Sprite sheet={duck} frame="eye-shut" scale={SCALE} /></div>
           {/if}
           {#if action === 'flap'}
-            <g style="transform: translateY({wingUp ? 0 : 5}px)">{@render pixels(sprite.wingUp)}</g>
+            <div class="layer" style:--dy={wingUp ? 0 : 5}>
+              <Sprite sheet={duck} frame="wing-up" scale={SCALE} />
+            </div>
           {/if}
           {#if action === 'hop'}
-            {@render pixels(sprite.beakOpen)}
+            <Sprite sheet={duck} frame="beak-open" scale={SCALE} />
           {:else if speaking}
-            <g class="talk">{@render pixels(sprite.beakOpen)}</g>
+            <div class="layer talk"><Sprite sheet={duck} frame="beak-open" scale={SCALE} /></div>
           {/if}
-        </g>
-      </g>
+        </div>
+      </div>
       {#if action === 'sleep'}
         {#each [0, 1] as i}
-          <g transform="translate({16 + i * 3} {-1 - i * 4})">
-            <g class="z" style="--i: {i}">{@render pixels(sprite.z)}</g>
-          </g>
+          <div class="layer z" style:--i={i}>
+            <Sprite sheet={duck} frame="z" scale={SCALE} x={16 + i * 3} y={-1 - i * 4} />
+          </div>
         {/each}
       {/if}
-    </g>
-  </svg>
+    </div>
+  </div>
 </button>
 
 <style>
@@ -87,15 +92,31 @@
     cursor: pointer;
   }
   .duck {
-    display: block;
-    /* 3 screen px per sprite pixel (26 units wide incl. margins). */
-    width: 78px;
-    height: auto;
-    overflow: visible;
+    position: relative;
+    width: calc((var(--w) + 2) * var(--px));
+    height: calc((var(--h) + 4) * var(--px));
     animation: drop-in 0.5s steps(5) both;
   }
+  .stage {
+    position: absolute;
+    left: var(--px);
+    top: calc(4 * var(--px));
+    width: calc(var(--w) * var(--px));
+    height: calc(var(--h) * var(--px));
+  }
+  .flip {
+    transform: scaleX(-1);
+  }
+  /* Groups of sprites that move together; each covers the whole canvas.
+     --dy (sprite px, set inline) is reset here so nested layers don't inherit it. */
+  .layer {
+    --dy: 0;
+    position: absolute;
+    inset: 0;
+    transform: translateY(calc(var(--dy) * var(--px)));
+  }
 
-  /* Pixel-style motion: whole-pixel jumps via steps(). In SVG, px = one sprite pixel. */
+  /* Pixel-style motion: whole-pixel jumps via steps(). var(--px) is one sprite pixel. */
   .hop .hopper {
     animation: hop 0.35s steps(2) 2;
   }
@@ -126,28 +147,28 @@
   }
   @keyframes hop {
     0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-3px); }
+    50% { transform: translateY(calc(-3 * var(--px))); }
   }
   @keyframes plop {
-    0% { transform: translateY(-3px); }
-    100% { transform: translateY(3px); }
+    0% { transform: translateY(calc(-3 * var(--px))); }
+    100% { transform: translateY(calc(3 * var(--px))); }
   }
   @keyframes blink {
     0% { opacity: 0; }
     95% { opacity: 1; }
   }
   @keyframes shake {
-    0% { transform: translateX(-1px); }
-    50% { transform: translateX(1px); }
+    0% { transform: translateX(calc(-1 * var(--px))); }
+    50% { transform: translateX(var(--px)); }
   }
   @keyframes talk {
     0% { opacity: 1; }
     50% { opacity: 0; }
   }
   @keyframes float {
-    0% { opacity: 0; transform: translateY(2px); }
+    0% { opacity: 0; transform: translateY(calc(2 * var(--px))); }
     25% { opacity: 1; }
-    100% { opacity: 0; transform: translateY(-3px); }
+    100% { opacity: 0; transform: translateY(calc(-3 * var(--px))); }
   }
 
   @media (prefers-reduced-motion: reduce) {
