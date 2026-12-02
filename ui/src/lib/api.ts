@@ -7,15 +7,55 @@ export type Mood = 'happy' | 'proud' | 'alert' | 'worried' | 'desperate' | 'slee
 export interface Task {
   id: string;
   title: string;
+  /** The description. */
   notes: string | null;
   /** RFC 3339, UTC. */
+  start_at: string | null;
   due_at: string | null;
   completed_at: string | null;
   created_at: string;
   notified_at: string | null;
   source: string;
   external_id: string | null;
+  /** All of a Notion page's properties; null for local tasks. */
+  properties: Field[] | null;
 }
+
+/** A select, multi-select or status option. `color` is Notion's color name. */
+export interface Choice {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** `start`/`end` as Notion writes them: `2026-12-03`, or RFC 3339 with a time. */
+export interface DateRange {
+  start: string;
+  end: string | null;
+}
+
+/** What the app uses a Notion property for. */
+export type Role = 'title' | 'description' | 'start' | 'due' | 'done';
+
+/** A property's value, tagged with its Notion type. Mirrors crates/notion/src/fields.rs. */
+export type FieldValue =
+  | { type: 'title' | 'rich_text'; text: string }
+  | { type: 'number'; number: number | null }
+  | { type: 'select' | 'status'; option: Choice | null }
+  | { type: 'multi_select'; options: Choice[] }
+  | { type: 'date'; date: DateRange | null }
+  | { type: 'checkbox'; checked: boolean }
+  | { type: 'url' | 'email' | 'phone_number'; text: string | null }
+  /** Only shown: people, relations, files, ids. */
+  | { type: 'other'; text: string };
+
+/** One property of a Notion page. */
+export type Field = FieldValue & {
+  name: string;
+  role: Role | null;
+  /** False for what Notion computes, and for people, relations and files. */
+  editable: boolean;
+};
 
 export interface Stats {
   pending: number;
@@ -33,10 +73,28 @@ export interface MascotState {
 
 export const listTasks = () => invoke<Task[]>('list_tasks');
 
-/** `due_at` is an RFC 3339 string (e.g. from `Date.toISOString()`). */
-export const addTask = (title: string, due_at?: string | null) =>
-  invoke<Task>('add_task', { title, due_at: due_at ?? null });
+/** A local task's editable fields. Dates are RFC 3339 (e.g. from `Date.toISOString()`). */
+export interface TaskInput {
+  title: string;
+  notes: string | null;
+  start_at: string | null;
+  due_at: string | null;
+}
 
+export const addTask = (input: TaskInput) => invoke<Task>('add_task', { ...input });
+
+/** Replaces a local task's title, description and dates. */
+export const updateTask = (id: string, input: TaskInput) =>
+  invoke<Task>('update_task', { id, ...input });
+
+/** Saves edited fields of a Notion task to its page (and then here). */
+export const editNotionTask = (id: string, edits: Field[]) =>
+  invoke<Task>('edit_notion_task', { id, edits });
+
+/** The options of the Notion database's select, multi-select and status properties, by name. */
+export const notionOptions = () => invoke<Record<string, Choice[]>>('notion_options');
+
+/** For a synced task, checks it off at its source too (e.g. in Notion). */
 export const toggleTask = (id: string) => invoke<Task>('toggle_task', { id });
 
 export const deleteTask = (id: string) => invoke<void>('delete_task', { id });
@@ -62,7 +120,10 @@ export const onPanelChanged = (cb: (open: boolean) => void): Promise<UnlistenFn>
 /** Closes the widget; the app keeps running in the tray. */
 export const closeWidget = () => invoke<void>('close_widget');
 
-/** Tasks from another source than `local` are read-only in the app. */
+/**
+ * Tasks from another source than `local` are changed at their source: edits
+ * and checking off are written there first. They can't be deleted here.
+ */
 export const isSynced = (task: Task) => task.source !== 'local';
 
 /** Opens a synced task's page (e.g. in Notion). */

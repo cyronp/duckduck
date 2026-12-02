@@ -6,7 +6,7 @@ around with what it has to say about what's coming up or overdue, and its mood
 follows the state of your list. Press **Tasks** and your list opens on a card above
 it, with an **+ Add task** button that switches the card to a new-task form.
 
-This is the **MVP**: local tasks plus a read-only Notion sync, template speech, a pixel duck drawn from a PNG sprite sheet.
+This is the **MVP**: local tasks plus a Notion sync (check tasks off from the app), template speech, a pixel duck drawn from a PNG sprite sheet.
 
 ## Run it
 
@@ -38,10 +38,15 @@ wherever it goes.
   duck** and it quacks.
 
 - **Tasks** (in the chatbox) swaps the chatbox for your list, on a card just
-  above the duck. **+ Add task** swaps it for a form (title and an optional due
-  date); adding or **Cancel** brings the list back. The duck stays put while
-  it's open. `Esc` leaves the form, and **x** or `Esc` on the list closes the
+  above the duck. **+ Add task** swaps it for a form (title, and optionally a
+  description, start and due date); adding or **Cancel** brings the list back.
+  The duck stays put while it's open. **x** or `Esc` on the list closes the
   card and brings the chatbox back.
+- **›** at the end of a row opens the task's full view: a status badge, the
+  title, dates, description and, for a Notion task, all of its page's
+  properties. **Edit** opens a form for everything; **Delete** (asks once)
+  removes a local task. `Esc` steps back: from the form to the task, from the
+  task to the list.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
@@ -49,7 +54,7 @@ wherever it goes.
 
 Tasks are stored in `%APPDATA%\com.taskmascot.desktop\tasks.db`.
 
-### Notion (read-only)
+### Notion
 
 The Notion button in the task card's header connects a Notion database:
 
@@ -59,15 +64,36 @@ The Notion button in the task card's header connects a Notion database:
 
 Its pages show up as tasks with the Notion icon; click the icon to open the
 page in Notion. They are pulled at startup,
-every 5 minutes, and on **Sync now** or the tray's **Sync Notion**. In the app
-they're read-only: rename, reschedule or check them off in Notion. The
-properties are picked automatically:
+every 5 minutes, and on **Sync now** or the tray's **Sync Notion**.
+
+Changes made in the app go to Notion: checking a task off (or back on), and
+anything saved from its **Edit** form (title, text, numbers, selects, tags,
+status, dates, checkboxes, links, emails, phones). Only the fields you changed
+are sent, in one update, and the app shows the page as Notion sends it back.
+Text is edited as plain text, so saving a changed text field drops its
+formatting (bold, links, mentions). What Notion computes (formulas, rollups,
+created/edited times) and people, relations and files are shown but can't be
+edited here. Pages can't be deleted from the app.
+
+The properties the app uses for its own views are picked automatically:
 
 - **Title:** the database's title property.
-- **Due date:** a date property named *Due*, *Due date*, *Deadline* or *Date*,
-  else the first date property. A date without a time is due at 23:59 that day.
+- **Description:** a text property named *Description*, *Notes*, *Summary* or
+  *Details*, else the first text property.
+- **Start:** a date property named *Start*, *Start date* or *Begin*.
+- **Due date:** another date property named *Due*, *Due date*, *Deadline* or
+  *Date*, else the first other date property. A date without a time is due at
+  23:59 that day. If it's a range, the task is due at its end and starts at its
+  start (unless there's a start property).
 - **Done:** a checkbox named *Done* or *Completed*, else a status property
-  (done = an option in its *Complete* group), else any checkbox.
+  (done = an option in its *Complete* group), else any checkbox. Checking a
+  status task off sets the first *Complete* option (usually *Done*);
+  unchecking it sets the first *To-do* option (usually *Not started*).
+
+Writing back needs the integration's **Update content** capability (on by
+default for new integrations). The database's schema (which properties hold
+what, and the options of selects and statuses) is saved with each sync, so the
+edit form works right after the app starts.
 
 Pending pages are synced, plus pages edited in the last week, so recently
 finished tasks still count for the duck. The secret is kept in Windows
@@ -80,10 +106,13 @@ from the app (the pages in Notion stay).
 crates/core/      domain logic, no Tauri dependency (package `core`, lib `mascot_core`)
   model.rs        Task, NewTask, RemoteTask, Stats
   db.rs           TaskRepo (rusqlite, bundled SQLite) + PRAGMA user_version migrations,
-                  sync_source (upsert + prune synced tasks), settings table
-crates/notion/    read-only Notion API client (package `notion`, lib `mascot_notion`)
-  lib.rs          Client: database lookup, paginated data source query; parse_database_id
-  mapping.rs      picks title/due/done properties, builds the query filter, page → RemoteTask
+                  update (local edits), sync_source (upsert + prune synced tasks),
+                  upsert_synced (one task after a write-back), settings table
+crates/notion/    Notion API client: reads tasks, writes edits back (package `notion`, lib `mascot_notion`)
+  lib.rs          Client: database lookup, schema, paginated data source query, page update; parse_database_id
+  mapping.rs      Schema + Mapping: picks title/description/start/due/done properties, builds the
+                  query filter, page → RemoteTask, done → page update
+  fields.rs       every page property as a Field (stored as the task's `properties` JSON), edits → page update
   stats.rs        compute_stats, next_task, tasks_to_notify, display_order (pure, take `now`)
   mood.rs         Mood, compute_mood, MoodTracker (hysteresis)
   speech.rs       SpeechGenerator trait + TemplateSpeech
@@ -92,17 +121,20 @@ src-tauri/
   tray.rs         tray icon, Show/Quit menu, click → toggle widget, tooltip
   window.rs       the duck widget (stands on the work area's bottom, walks) and the task panel window above it
   state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
-  commands.rs     task commands, get_mascot_state, open_panel, close_panel, close_widget, get_stage, move_widget
+  commands.rs     task commands (add/update/toggle/delete, edit_notion_task, notion_options), get_mascot_state,
+                  open_panel, close_panel, close_widget, get_stage, move_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
   notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
+  src/lib/fields.ts status badge, Notion colors, field order, edit-form drafts; src/lib/time.ts date formats
   src/assets/sprites/ duck.png + duck.json: the duck's sprite sheet (Aseprite "Hash" JSON)
   src/lib/sprite.ts sprite sheet types + loader; src/lib/duck.ts loads the duck's sheet
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking
   src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
-  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), AddTask, TaskList,
-                  NotionSettings (connect / sync / disconnect), NotionIcon
+  src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox), TaskList,
+                  TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput (edit a Notion
+                  task), FieldView (one property, read-only), NotionSettings (connect / sync / disconnect), NotionIcon
 ```
 
 Data flow: every mutation and every background tick calls `state::refresh`,
