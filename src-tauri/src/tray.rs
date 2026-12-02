@@ -36,7 +36,11 @@ pub fn set_language(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = menu(app, app.state::<AppState>().lang())?;
 
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+    TrayIconBuilder::with_id(TRAY_ID)
+        // The duck's head, not the whole duck of the app icon: the tray is
+        // only 16 px at 100% scale, where the whole duck reads tiny. 32x32 is
+        // the head's 16x16 sprite pixels at 2x, so 100% and 200% stay crisp.
+        .icon(tauri::include_image!("icons/tray.png"))
         .tooltip("Task Mascot")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -62,11 +66,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             {
                 window::toggle(tray.app_handle());
             }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-    builder.build(app)?;
+        })
+        .build(app)?;
     Ok(())
 }
 
