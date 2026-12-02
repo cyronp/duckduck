@@ -6,7 +6,8 @@
 //! the screen. The window never changes size: growing a WebView2 window upward
 //! shows its old frame at the new top for a moment, which made the duck and
 //! chatbox blink. The task panel is a second window (`tasks`) that shows just
-//! above the chatbox, centred on the duck. It's built hidden together with the
+//! above the duck in place of the chatbox (the page hides the chatbox while the
+//! panel is open), centred on the duck. It's built hidden together with the
 //! duck and only shown and hidden after that, so it opens instantly instead of
 //! waiting for a new webview to load. The close button destroys both; the tray
 //! icon brings them back, with the duck where it was.
@@ -25,7 +26,7 @@ pub const PANEL_LABEL: &str = "tasks";
 /// Logical sizes (width, height).
 const COMPACT: (f64, f64) = (220.0, 200.0);
 const PANEL: (f64, f64) = (360.0, 420.0);
-/// Space between the panel window's bottom edge and the top of the chatbox.
+/// Space between the panel window's bottom edge and the top of the duck.
 const PANEL_GAP: f64 = 8.0;
 /// Where the duck first appears: this far from the right edge, in logical px.
 const START_RIGHT_MARGIN: f64 = 8.0;
@@ -38,7 +39,7 @@ pub struct WindowState {
     /// Left edge of the duck widget within the work area, in logical px.
     /// `None` until first placed; kept across close/reopen.
     x: Mutex<Option<f64>>,
-    /// While the task panel is open: the top of the chatbox within the duck
+    /// While the task panel is open: the top of the duck within the duck
     /// widget, in logical px. The panel stands on it.
     panel: Mutex<Option<f64>>,
 }
@@ -91,10 +92,10 @@ pub fn close(window: &WebviewWindow) {
     let _ = window.destroy();
 }
 
-/// Opens the task panel above the chatbox, whose top is `bubble_top` logical
-/// px below the top of the duck widget. Focuses it if it's already open.
-pub fn open_panel(app: &AppHandle, bubble_top: f64) {
-    *app.state::<WindowState>().panel.lock().unwrap() = Some(bubble_top);
+/// Opens the task panel above the duck, whose top is `anchor_top` logical px
+/// below the top of the duck widget. Focuses it if it's already open.
+pub fn open_panel(app: &AppHandle, anchor_top: f64) {
+    *app.state::<WindowState>().panel.lock().unwrap() = Some(anchor_top);
     // Normally built hidden with the duck; build it now if that failed.
     if app.get_webview_window(PANEL_LABEL).is_none() {
         if let Err(e) = build_panel(app) {
@@ -158,11 +159,11 @@ pub fn reanchor(app: &AppHandle) {
         }
         *x
     };
-    let bubble_top = *state.panel.lock().unwrap();
-    if let (Some(x), Some(bubble_top), Some(panel)) =
-        (x, bubble_top, app.get_webview_window(PANEL_LABEL))
+    let anchor_top = *state.panel.lock().unwrap();
+    if let (Some(x), Some(anchor_top), Some(panel)) =
+        (x, anchor_top, app.get_webview_window(PANEL_LABEL))
     {
-        if let Err(e) = place_panel(&panel, x, bubble_top) {
+        if let Err(e) = place_panel(&panel, x, anchor_top) {
             eprintln!("failed to position the task panel: {e}");
         }
     }
@@ -271,9 +272,9 @@ fn place(window: &WebviewWindow, x: Option<f64>) -> tauri::Result<Option<f64>> {
     Ok(Some(x))
 }
 
-/// Puts the panel's bottom edge just above the chatbox of the duck widget at
-/// `x`, centred on the duck and kept inside the work area.
-fn place_panel(panel: &WebviewWindow, x: f64, bubble_top: f64) -> tauri::Result<()> {
+/// Puts the panel's bottom edge just above the duck of the duck widget at
+/// `x`, centred on it and kept inside the work area.
+fn place_panel(panel: &WebviewWindow, x: f64, anchor_top: f64) -> tauri::Result<()> {
     let Some((origin, area, scale)) = work_area(panel)? else {
         return Ok(());
     };
@@ -282,7 +283,7 @@ fn place_panel(panel: &WebviewWindow, x: f64, bubble_top: f64) -> tauri::Result<
 
     let size = physical(PANEL, scale);
     let duck_top = origin.y + area.height as i32 - physical(COMPACT, scale).height as i32;
-    let bottom = duck_top + ((bubble_top - PANEL_GAP) * scale).round() as i32;
+    let bottom = duck_top + ((anchor_top - PANEL_GAP) * scale).round() as i32;
     let position = PhysicalPosition::new(
         origin.x + (left * scale).round() as i32,
         (bottom - size.height as i32).max(origin.y),

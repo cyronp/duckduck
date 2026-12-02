@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The task panel window: built hidden with the duck and shown just above its
-  // chatbox (Rust places it). Shows the list, or the new-task form.
+  // The task panel window: built hidden with the duck and shown just above it,
+  // in place of its chatbox (Rust places it). Shows the list, or the new-task form.
   import { onMount } from 'svelte';
   import AddTask from './components/AddTask.svelte';
   import NotionIcon from './components/NotionIcon.svelte';
@@ -85,6 +85,7 @@
             <NotionIcon size={16} />
           </button>
           <button class="btn add-btn" onclick={() => (view = 'add')}>+ Add task</button>
+          <button class="close" onclick={() => run(api.closePanel)} title="Close tasks" aria-label="Close tasks">x</button>
         </div>
       </header>
       <TaskList
@@ -100,7 +101,7 @@
 </div>
 
 <style>
-  /* The card stands on the bottom of the window, right above the chatbox. */
+  /* The card stands on the bottom of the window, right above the duck. */
   .panel-area {
     height: 100vh;
     display: flex;
@@ -132,7 +133,26 @@
   }
   .header-actions {
     display: flex;
+    align-items: center;
     gap: 10px;
+  }
+  /* Same look as the chatbox's close button. */
+  .close {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .close:hover {
+    background: var(--ink);
+    color: var(--paper);
   }
   .add-btn {
     font-size: 13px;

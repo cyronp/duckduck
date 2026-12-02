@@ -48,10 +48,10 @@ export const onTasksChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('tasks-changed', () => cb());
 
 /**
- * Opens the task panel window just above the chatbox. `bubbleTop` is the
- * chatbox's top edge within the duck widget, in CSS px.
+ * Opens the task panel window just above `anchorTop`, the duck's top edge
+ * within the duck widget, in CSS px.
  */
-export const openPanel = (bubbleTop: number) => invoke<void>('open_panel', { bubble_top: bubbleTop });
+export const openPanel = (anchorTop: number) => invoke<void>('open_panel', { anchor_top: anchorTop });
 
 export const closePanel = () => invoke<void>('close_panel');
 

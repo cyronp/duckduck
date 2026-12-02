@@ -37,10 +37,11 @@ wherever it goes.
 - **Point at the duck or its chatbox** and it sits down to listen. **Click the
   duck** and it quacks.
 
-- **Tasks** (in the chatbox) opens your list on a card just above it.
-  **+ Add task** swaps it for a form (title and an optional due date); adding
-  or **Cancel** brings the list back. The duck stays put while it's open.
-  `Esc` leaves the form, and **Hide** or `Esc` on the list closes the card.
+- **Tasks** (in the chatbox) swaps the chatbox for your list, on a card just
+  above the duck. **+ Add task** swaps it for a form (title and an optional due
+  date); adding or **Cancel** brings the list back. The duck stays put while
+  it's open. `Esc` leaves the form, and **x** or `Esc` on the list closes the
+  card and brings the chatbox back.
 - **x** (top-right of the bubble) closes the widget. The app keeps running in
   the tray.
 - **Tray icon:** left-click toggles the widget. Right-click opens a menu with
@@ -134,15 +135,15 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
 - **The task panel is its own window.** It used to be the duck window growing
   to 360×580, but a WebView2 window that grows upward shows its old frame at
   the new top for a moment, so the duck and chatbox blinked. Now **Tasks**
-  calls `open_panel` with the chatbox's top edge, and Rust shows a 360×420
-  `tasks` window whose bottom sits just above the chatbox, centred on the duck
-  and kept on screen. The duck window never resizes. The panel window is built
+  calls `open_panel` with the duck's top edge, and Rust shows a 360×420
+  `tasks` window whose bottom sits just above the duck, centred on it and kept
+  on screen. The duck page hides the chatbox while the panel is open. The duck window never resizes. The panel window is built
   hidden together with the duck and only shown and hidden after that: building
   it on demand meant waiting for a new webview to load on every click. That
   costs one more WebView2 renderer while the duck is open. `open_panel` is an
   async command because creating a window from a sync command deadlocks on
   Windows. Rust emits `panel-changed` so the duck page knows to sit still and
-  show **Hide**, and the panel goes back to the list each time it's hidden.
+  hide the chatbox, and the panel goes back to the list each time it's hidden.
 - **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
   sit, plop down and flap more. Alert and worried ducks pace and look around.
   Desperate ducks run and hop. Sleeping ducks doze with Z's. Movement uses
@@ -180,7 +181,7 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   `no_redirection_bitmap` avoids a white flash. Only the duck and the pixel cards
   are drawn. The window is still a rectangle for input, so clicks on the
   see-through gaps go to the widget, not to what's behind it. When the panel is
-  open, the task card sits just above the chatbox, so a short list leaves the
+  open, the task card sits just above the duck, so a short list leaves the
   empty space at the top.
 - **Pixel style.** The duck is an original 24×21 side-view sprite in the
   chunky-outline style of classic pixel ducks, kept in the sprite sheet
@@ -245,7 +246,7 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - **x** destroys the window and the process keeps running. This was pressed
   through UI Automation, without mouse clicks.
 - The separate task panel window was checked in a browser with stubbed Tauri
-  calls: the panel page renders, **Tasks** sends the chatbox top to
+  calls: the panel page renders, **Tasks** sends the duck's top to
   `open_panel`, and `Esc` calls `close_panel`. Showing it in the real app, and
   the Baseline memory with the extra webview, haven't been measured yet.
 - Every mood and pose of the sprite was rendered and checked side by side.

@@ -74,14 +74,14 @@ pub fn get_mascot_state(state: State<AppState>) -> CmdResult<MascotState> {
     state.mascot_state().map_err(to_string)
 }
 
-/// Opens the task panel above the chatbox, whose top is `bubble_top` logical
-/// px below the top of the duck widget.
+/// Opens the task panel above the duck, whose top is `anchor_top` logical px
+/// below the top of the duck widget.
 ///
 /// Async on purpose: a sync command runs on the main thread, and creating a
 /// window there deadlocks on Windows (it waits for the event loop it blocks).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn open_panel(app: AppHandle, bubble_top: f64) {
-    window::open_panel(&app, bubble_top);
+pub async fn open_panel(app: AppHandle, anchor_top: f64) {
+    window::open_panel(&app, anchor_top);
 }
 
 /// Closes the task panel.
