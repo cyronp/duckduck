@@ -1,0 +1,17 @@
+[package]
+name = "notion"
+description = "Read-only Notion client: pulls a database's pages as Task Mascot tasks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "mascot_notion"
+
+[dependencies]
+mascot-core = { path = "../core", package = "core" }
+chrono.workspace = true
+reqwest = { version = "0.13", features = ["json"] }
+serde.workspace = true
+serde_json = "1"
+thiserror = "2"
