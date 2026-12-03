@@ -1,7 +1,7 @@
 <script lang="ts">
   // The end of a task row: the Notion icon, which opens a synced task's page,
   // and the chevron, which opens the task's full view.
-  import type { Task } from '../lib/api';
+  import { isSynced, type Task } from '../lib/api';
   import { t } from '../lib/i18n.svelte';
   import NotionIcon from './NotionIcon.svelte';
 
@@ -18,7 +18,7 @@
   } = $props();
 </script>
 
-{#if task.source === 'notion'}
+{#if isSynced(task)}
   <button
     class="icon source"
     onclick={() => onOpen(task.id)}

@@ -27,6 +27,13 @@ npm run build        # release build + installers (tauri build)
 `cargo tauri dev` also works if you install the CLI with `cargo install tauri-cli --version "^2"`.
 The npm script uses the same CLI from `node_modules`, which skips that compile step.
 
+The first launch opens a short onboarding in a window in the middle of the
+screen: the duck and what **Duck Duck** does, then a pick of how the task list
+looks (the same cards as in the settings), then connecting Notion or **Skip for
+now**. **Let's go** closes it and brings the duck out. It shows once: finishing
+it, or closing the window, saves `app.onboarded` in the settings table (delete
+that row to see it again).
+
 On launch the duck drops in at the bottom-right corner, standing on the
 taskbar, and stays on top of other windows. It wanders around on its own:
 pottering back and forth in the bottom-right corner (a 240 px strip, so it
@@ -81,15 +88,27 @@ The **•••** button in the task card's header opens the settings page:
 
 ### Notion
 
-The settings page's Notion section connects a Notion database:
+The settings page's Notion section (and the onboarding) connects Notion
+databases, as many as you like:
 
 1. Create an internal integration at notion.so/profile/integrations and copy its secret.
 2. In the database, **•••** → **Connections** → add the integration.
-3. Paste the secret and the database's link, then **Connect**.
+3. Paste the secret and the database's link, then **Connect**. For another
+   database the secret can be **Same secret as “…”** a database already
+   connected: one integration usually covers a whole workspace.
 
-Its pages show up as tasks with the Notion icon; click the icon to open the
-page in Notion. They are pulled at startup,
-every 5 minutes, and on **Sync now** or the tray's **Sync Notion**.
+Each connected database gets a card: its Notion icon and title (click to open
+it in Notion), how many of its tasks are open, overdue and done, which
+properties give the due date and "done", when it last synced, and its error if
+the last sync failed. **Remove** (asks once) forgets it and its tasks here,
+leaving the others alone.
+
+Their pages show up as tasks with the Notion icon; click the icon to open the
+page in Notion. All databases are pulled at startup, every 5 minutes, and on
+**Sync now** or the tray's **Sync Notion**. Each keeps its secret in the OS
+keychain (`notion-token:<database id>`) and its tasks under the source
+`notion:<database id>`. A single database connected by an older version moves
+over on the next start.
 
 Changes made in the app go to Notion: checking a task off (or back on), and
 anything saved from its **Edit** form (title, text, numbers, selects, tags,
@@ -150,8 +169,9 @@ src-tauri/
   commands.rs     task commands (add/update/toggle/delete, edit_notion_task, notion_options), get_mascot_state,
                   open_panel, close_panel, close_widget, get_stage, move_widget, drag_widget
   background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
-  notion.rs       Notion sync: token in the keychain, 5 min loop, connect/disconnect, notion-changed
+  notion.rs       Notion sync of any number of databases: a token each in the keychain, 5 min loop, connect/remove, notion-changed
   settings.rs     language (settings table) and autostart (plugin), settings-changed
+  onboarding.rs   the first-run window, in place of the duck until it's finished
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
   src/lib/i18n.svelte.ts the page's words in each language, t() and the reactive current language
@@ -160,12 +180,13 @@ ui/               Svelte 5 + TypeScript + Vite
   src/lib/sprite.ts sprite sheet types + loader; src/lib/duck.ts loads the duck's sheet
   src/lib/wander.ts the duck's behaviour: random mood-weighted actions + walking, panic when held, falling back down
   src/lib/drag.ts  picking the duck up: click vs drag, latest-position-only window moves
-  src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window (main.ts picks by window label)
+  src/App.svelte  the duck window: duck + chatbox; TaskPanel.svelte is the panel window and Onboarding.svelte the
+                  first-run window (main.ts picks by window label); BigDuck draws the duck large for it
   src/components/ Mascot (stacks the duck's layers), Sprite (draws one sheet frame), SpeechBubble (the following chatbox),
                   GroupedTaskList / FilteredTaskList / AgendaTaskList (the list's views, built from TaskCheck, DueChip
                   and RowButtons), TaskDetail (full view), TaskForm (add/edit a local task), NotionTaskForm + FieldInput
                   (edit a Notion task), FieldView (one property, read-only), Settings (the settings page), ViewPicker
-                  (its view cards), NotionSettings (its Notion section: connect / sync / disconnect), NotionIcon, DotsIcon
+                  (its view cards), NotionSettings (its Notion section: a NotionDatabaseCard per database, NotionConnectForm to add one), NotionIcon, DotsIcon
   src/lib/views.ts  what the views share: buckets, sorting by due date, agenda days, search
 ```
 
@@ -336,6 +357,7 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - [ ] A task due in 10 min turns the duck **Alert**, and one toast arrives within 60 s.
 - [ ] 3 past-due tasks turn it **Desperate**. Completing 2 → **Worried** (after the 30 s hold). Completing the last → **Happy**/**Proud**.
 - [ ] **Quit** exits the app.
+- [ ] On a fresh install the onboarding opens centered, drags by its top strip, saves the picked view, connects or skips Notion, and **Let's go** brings the duck out. It doesn't open on the next launch.
 - [ ] With the taskbar on another edge, or a second monitor, the widget still lands somewhere sensible. It always uses the primary monitor's bottom-right.
 
 ## Next steps (not in the MVP)

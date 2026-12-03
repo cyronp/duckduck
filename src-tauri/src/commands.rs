@@ -11,6 +11,7 @@ use mascot_notion::{Choice, FieldEdit};
 use tauri::{AppHandle, Manager, State};
 
 use crate::notion::{self, NotionStatus};
+use crate::onboarding;
 use crate::settings::{self, Settings};
 use crate::state::{refresh, AppState, MascotState};
 use crate::window;
@@ -106,17 +107,18 @@ pub fn update_task(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn edit_notion_task(app: AppHandle, id: String, edits: Vec<FieldEdit>) -> CmdResult<Task> {
     let task = get_task(&app, &id)?;
-    if task.source != notion::SOURCE {
+    if !notion::is_notion(&task.source) {
         return Err("this task isn't from Notion".into());
     }
     notion::edit(&app, &task, &edits).await
 }
 
-/// The options of the Notion database's select, multi-select and status
-/// properties, by property name.
-#[tauri::command]
-pub async fn notion_options(app: AppHandle) -> CmdResult<BTreeMap<String, Vec<Choice>>> {
-    notion::options(&app).await
+/// The options of the select, multi-select and status properties of the
+/// Notion database task `id` comes from, by property name.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn notion_options(app: AppHandle, id: String) -> CmdResult<BTreeMap<String, Vec<Choice>>> {
+    let task = get_task(&app, &id)?;
+    notion::options(&app, &task).await
 }
 
 /// Checks a task off, or back on. A Notion task is changed in Notion first,
@@ -126,7 +128,7 @@ pub async fn notion_options(app: AppHandle) -> CmdResult<BTreeMap<String, Vec<Ch
 #[tauri::command(rename_all = "snake_case")]
 pub async fn toggle_task(app: AppHandle, id: String) -> CmdResult<Task> {
     let task = get_task(&app, &id)?;
-    if task.source == notion::SOURCE {
+    if notion::is_notion(&task.source) {
         return notion::set_done(&app, &task, !task.is_done()).await;
     }
     let task = app
@@ -179,24 +181,34 @@ pub fn notion_status(app: AppHandle) -> NotionStatus {
     notion::status(&app)
 }
 
-/// Checks the integration secret and database link, saves them and syncs.
-/// `database` is a link to the database or its id.
+/// Checks an integration secret and a database link, saves them and syncs.
+/// `database` is a link to the database or its id. With an empty `token`,
+/// `reuse` names a connected database whose secret to use.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn connect_notion(
     app: AppHandle,
     token: String,
     database: String,
+    reuse: Option<String>,
 ) -> CmdResult<NotionStatus> {
-    notion::connect(&app, &token, &database).await
+    notion::connect(&app, &token, &database, reuse.as_deref()).await
 }
 
-/// Forgets the token and removes the synced tasks.
-#[tauri::command]
-pub async fn disconnect_notion(app: AppHandle) -> CmdResult<NotionStatus> {
-    notion::disconnect(&app).await
+/// Forgets a connected database's token and removes its synced tasks.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn disconnect_notion(app: AppHandle, id: String) -> CmdResult<NotionStatus> {
+    notion::disconnect(&app, &id).await
 }
 
-/// Syncs now. A failure is reported in the returned status's `last_error`.
+/// Opens a connected database in Notion. The link is built here from its id.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_notion_database(app: AppHandle, id: String) -> CmdResult<()> {
+    let url = notion::database_url(&app, &id)?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(to_string)
+}
+
+/// Syncs every connected database now. Failures are reported in the returned
+/// status, on each database.
 #[tauri::command]
 pub async fn sync_notion(app: AppHandle) -> NotionStatus {
     notion::sync(&app).await
@@ -226,13 +238,19 @@ pub fn set_task_view(app: AppHandle, view: String) -> CmdResult<Settings> {
     settings::set_task_view(&app, &view)
 }
 
+/// Ends the first-run onboarding: it won't show again, and the duck comes out.
+#[tauri::command]
+pub fn finish_onboarding(app: AppHandle) {
+    onboarding::finish(&app);
+}
+
 /// Opens a synced task where it came from (its Notion page). The link is built
 /// here from the stored page id, so the page can't open arbitrary URLs.
 #[tauri::command(rename_all = "snake_case")]
 pub fn open_task_source(state: State<AppState>, id: String) -> CmdResult<()> {
     let task = state.repo.lock().unwrap().get(&id).map_err(to_string)?;
     let url = match (task.source.as_str(), task.external_id.as_deref()) {
-        ("notion", Some(page_id)) => mascot_notion::page_url(page_id),
+        (source, Some(page_id)) if notion::is_notion(source) => mascot_notion::page_url(page_id),
         _ => return Err("this task wasn't synced from anywhere".into()),
     };
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(to_string)

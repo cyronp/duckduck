@@ -30,7 +30,7 @@
 
   onMount(() => {
     api
-      .notionOptions()
+      .notionOptions(task.id)
       .then((o) => (options = o))
       .catch((e) => (error = String(e)));
   });
