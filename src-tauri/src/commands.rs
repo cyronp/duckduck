@@ -239,8 +239,10 @@ pub fn set_task_view(app: AppHandle, view: String) -> CmdResult<Settings> {
 }
 
 /// Ends the first-run onboarding: it won't show again, and the duck comes out.
+/// Async because it builds the duck's window: building one from a sync
+/// command deadlocks on Windows and freezes the app, tray included.
 #[tauri::command]
-pub fn finish_onboarding(app: AppHandle) {
+pub async fn finish_onboarding(app: AppHandle) {
     onboarding::finish(&app);
 }
 
