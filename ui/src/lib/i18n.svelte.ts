@@ -260,7 +260,7 @@ const ptBR: Record<Key, Message> = {
   'time.justNow': 'agora mesmo',
   'time.ago': 'há {span}',
   'time.dueNow': 'vence agora',
-  'time.overdue': '{span} atrasada',
+  'time.overdue': '{span} de atraso',
   'time.in': 'em {span}',
   'status.done': 'Concluída',
   'status.overdue': 'Atrasada',

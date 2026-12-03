@@ -120,15 +120,15 @@ fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
     match mood {
         Mood::Desperate => vec![
             format!(
-                "{overdue} tarefas atrasadas! 😱 Vamos começar por “{title}”, que está {late} atrasada."
+                "{overdue} tarefas atrasadas! 😱 Vamos começar por “{title}”, que já tem {late} de atraso."
             ),
             format!("Socorro! “{title}” está {late} atrasada e não é a única…"),
             format!("Respira fundo. Uma de cada vez: “{title}” primeiro. A gente consegue!"),
         ],
         Mood::Worried => vec![
             format!("Ih, “{title}” venceu há {late} 😟"),
-            format!("Ei… “{title}” está atrasada. Bora resolver agora?"),
-            format!("Não paro de pensar em “{title}”. Já está {late} atrasada!"),
+            format!("Ei… “{title}” já passou do prazo. Bora resolver agora?"),
+            format!("Não paro de pensar em “{title}”. Já são {late} de atraso!"),
         ],
         Mood::Alert => vec![
             format!("Ei! Só {left} para “{title}” 😬"),
