@@ -157,7 +157,7 @@ fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
         Mood::Happy => vec![
             format!("Tudo certo! {} na lista, nada urgente 😊", tasks(*pending)),
             "Sem pressa agora. Que tal escolher algo pequeno e resolver?".into(),
-            format!("Próxima: “{title}”. Com calma!"),
+            format!("Próxima: “{title}”. Vai com calma!"),
         ],
     }
 }
