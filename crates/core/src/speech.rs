@@ -131,7 +131,7 @@ fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
             format!("Não paro de pensar em “{title}”. Já está {late} atrasada!"),
         ],
         Mood::Alert => vec![
-            format!("Ei! Faltam {left} para “{title}” 😬"),
+            format!("Ei! Só {left} para “{title}” 😬"),
             format!("Atenção: “{title}” vence em {left}."),
             format!("Tique-taque… “{title}” em {left}!"),
         ],
@@ -178,7 +178,7 @@ pub fn format_duration(d: Duration) -> String {
 }
 
 /// "1 task", "3 tasks": `n` and the word for it.
-fn plural(n: u32, one: &str, many: &str) -> String {
+pub fn plural(n: u32, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")
     } else {

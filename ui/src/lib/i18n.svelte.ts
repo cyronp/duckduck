@@ -18,7 +18,7 @@ const en = {
   'duck.closeLabel': 'Close the duck (it stays in the tray)',
   'duck.poke': 'Poke the duck',
   'duck.panicking': 'Duck panicking',
-  'duck.looking': 'Duck looking {mood}',
+  'duck.looking': 'Duck: {mood}',
   'mood.happy': 'chill',
   'mood.proud': 'proud',
   'mood.alert': 'heads up',
@@ -68,7 +68,7 @@ const en = {
   'filter.today': 'Today',
   'filter.notion': 'Notion',
   'filter.done': 'Done',
-  'search.placeholder': 'Search {n} tasks',
+  'search.placeholder': { one: 'Search 1 task', other: 'Search {n} tasks' },
   'search.label': 'Search tasks',
   'agenda.yesterday': 'Yesterday',
   'agenda.today': 'Today',
@@ -187,14 +187,20 @@ const en = {
 
 export type Key = keyof typeof en;
 
-const ptBR: Record<Key, string> = {
+/**
+ * A text, or one per count when it holds a number: `one` when the `n` passed
+ * to `t()` is 1, `other` for every other `n`.
+ */
+type Message = string | { one: string; other: string };
+
+const ptBR: Record<Key, Message> = {
   'duck.tasks': 'Tarefas',
-  'duck.overdue': '{n} atrasadas',
+  'duck.overdue': { one: '1 atrasada', other: '{n} atrasadas' },
   'duck.close': 'Fechar',
   'duck.closeLabel': 'Fechar o pato (ele continua na bandeja)',
   'duck.poke': 'Cutucar o pato',
   'duck.panicking': 'Pato em pânico',
-  'duck.looking': 'Pato {mood}',
+  'duck.looking': 'Pato: {mood}',
   'mood.happy': 'de boa',
   'mood.proud': 'orgulhoso',
   'mood.alert': 'atenção',
@@ -227,7 +233,7 @@ const ptBR: Record<Key, string> = {
   'list.detailsOf': 'Ver detalhes de “{title}”',
   'list.noMatch': 'Nada por aqui. Quack!',
   'list.noDate': 'sem data',
-  'list.doneAt': 'concluída {when}',
+  'list.doneAt': 'concluída em {when}',
 
   'group.overdue': 'Atrasadas',
   'group.today': 'Hoje',
@@ -241,7 +247,7 @@ const ptBR: Record<Key, string> = {
   'filter.today': 'Hoje',
   'filter.notion': 'Notion',
   'filter.done': 'Feitas',
-  'search.placeholder': 'Buscar em {n} tarefas',
+  'search.placeholder': { one: 'Buscar em 1 tarefa', other: 'Buscar em {n} tarefas' },
   'search.label': 'Buscar tarefas',
   'agenda.yesterday': 'Ontem',
   'agenda.today': 'Hoje',
@@ -249,7 +255,7 @@ const ptBR: Record<Key, string> = {
   'agenda.now': 'Agora',
   'agenda.allDay': 'o dia todo',
   'agenda.someday': 'Algum dia',
-  'agenda.late': '↑ {n} atrasadas',
+  'agenda.late': { one: '↑ 1 atrasada', other: '↑ {n} atrasadas' },
 
   'time.justNow': 'agora mesmo',
   'time.ago': 'há {span}',
@@ -326,9 +332,9 @@ const ptBR: Record<Key, string> = {
   'notion.openDatabase': 'Abrir “{title}” no Notion',
   'notion.remove': 'Remover',
   'notion.reallyRemove': 'Remover com as tarefas?',
-  'notion.open': 'abertas',
-  'notion.overdue': 'atrasadas',
-  'notion.doneCount': 'concluídas',
+  'notion.open': { one: 'aberta', other: 'abertas' },
+  'notion.overdue': { one: 'atrasada', other: 'atrasadas' },
+  'notion.doneCount': { one: 'concluída', other: 'concluídas' },
   'notion.secretFrom': 'O mesmo segredo de “{title}”',
   'notion.newSecret': 'Um segredo novo…',
   'notion.newSecretLabel': 'Novo segredo da integração',
@@ -352,7 +358,7 @@ const ptBR: Record<Key, string> = {
   'notion.connecting': 'Conectando…',
 };
 
-const messages: Record<Lang, Record<Key, string>> = { en, 'pt-BR': ptBR };
+const messages: Record<Lang, Record<Key, Message>> = { en, 'pt-BR': ptBR };
 
 let current = $state<Lang>('en');
 
@@ -364,9 +370,14 @@ export function setLang(code: string) {
   document.documentElement.lang = current;
 }
 
-/** The text for `key`, with `{name}` placeholders filled from `vars`. */
+/**
+ * The text for `key`, with `{name}` placeholders filled from `vars`. A text
+ * with a form per count picks it by `vars.n`.
+ */
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return messages[current][key].replace(/\{(\w+)\}/g, (all, name) =>
+  const message = messages[current][key];
+  const text = typeof message === 'string' ? message : vars.n === 1 ? message.one : message.other;
+  return text.replace(/\{(\w+)\}/g, (all, name) =>
     name in vars ? String(vars[name]) : all,
   );
 }
