@@ -69,7 +69,9 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   actions and calls `move_widget(x)` once per step (3 px, one sprite pixel at 3×,
   every 100 ms, or 50 ms when the duck is panicking). Rust clamps `x` to the
   work area and keeps the window on the taskbar. That costs a few IPC calls a
-  second. Hovering the duck or the chatbox (not the transparent gaps) sits it
+  second. Steps and drags reuse the work area read in the last 2 s instead of
+  asking Windows for the monitor (and the window's size) every time; opening a
+  window and the 60 s tick always read it fresh. Hovering the duck or the chatbox (not the transparent gaps) sits it
   down, so the buttons stay put under the cursor. It also sits while the task
   panel is open. Leaving waits 300 ms, so moving between the chatbox and the
   duck doesn't make it stand up for a step. While another always-on-top window
@@ -90,11 +92,12 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   calls `open_panel` with the duck's top edge, and Rust shows a 360×420
   `tasks` window whose bottom sits just above the duck, centred on it and kept
   on screen. The duck page hides the chatbox while the panel is open. The duck window never resizes. The panel window is built
-  hidden together with the duck and only shown and hidden after that: building
-  it on demand meant waiting for a new webview to load on every click. That
-  costs one more WebView2 renderer while the duck is open. `open_panel` is an
-  async command because creating a window from a sync command deadlocks on
-  Windows. Rust emits `panel-changed` so the duck page knows to sit still and
+  hidden on the first click on **Tasks**, shows itself once its page has
+  loaded (about 0.5 s), and is only shown and hidden after that, so later
+  clicks open it at once (about 0.1 s). Until that first click it costs no
+  WebView2 renderer (about 20 MB); closing the duck destroys it again.
+  `open_panel` is an async command because creating a window from a sync
+  command deadlocks on Windows. Rust emits `panel-changed` so the duck page knows to sit still and
   hide the chatbox, and the panel goes back to the list each time it's hidden.
 - **Behaviour is random but weighted by mood.** Happy and proud ducks idle,
   sit, plop down and flap more. Alert and worried ducks pace and look around.
@@ -169,16 +172,35 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
 
 ## Baseline
 
-Release build (`tauri build --no-bundle`) on Windows 11, measured with
-`Get-Process` 20 s after start. The "widget open" column adds up the app and
-all of its WebView2 child processes.
+Release build (`tauri build --no-bundle`) on Windows 11 (Ryzen 5 3600, 12
+threads, WebView2 158), with 13 tasks, measured on 2026-12-02 with
+`Get-Process` and the WMI process counters over 5 minutes, starting 15 s after
+launch. The duck columns add up the app and all of its WebView2 child
+processes.
 
-| Metric | Widget open (default, duck wandering) | Widget closed (tray only) |
-|---|---|---|
-| Processes | 1 + 6 WebView2 | 1 |
-| Private bytes | ~164 MB total | 5.3 MB |
-| CPU | ~7% of one core (0.6% of 12 cores), 20 s average | idle |
-| Executable size | 4.6 MB | |
+| Metric | Duck wandering, panel never opened | Panel open (duck sits) | Duck closed (tray only) |
+|---|---|---|---|
+| Processes | 1 + 6 WebView2 | 1 + 7 WebView2 | 1 |
+| Memory (Task Manager) | ~80–95 MB | ~115 MB | 6 MB |
+| Private bytes | ~170 MB | ~205 MB | 7 MB |
+| CPU, % of one core | ~1.5–4% (0.1–0.3% of the CPU), peaks ~9% in a busy minute | ~0.5% | ~0% |
+| Executable size | 8.1 MB | | |
+
+- **Walking is nearly all of the CPU.** Each step is an IPC call, a window
+  move, a re-render and a composite, split between the duck's renderer, the
+  GPU process, the WebView2 browser process and the app. The duck sitting
+  (panel open) costs ~0.5%. The looping CSS animations (blink, talk, z's) are
+  negligible. Since the duck's actions are random, a 60 s sample swings a lot;
+  compare 5-minute runs.
+- **No leaks seen:** memory and handle counts stayed flat over 5 minutes.
+- **Startup:** about 0.7 s from launch until the duck shows its task count
+  (1.2 s on the very first launch).
+- Building the panel on first use took ~20 MB (Task Manager) off the default
+  footprint. Caching the work area cut the app process's CPU per unit of
+  walking from 0.28 to 0.12 of the renderer's, and the browser process's from
+  0.35 to 0.18 (two 5-minute runs).
+- The executable grew from 4.6 MB to 8.1 MB with the Notion client
+  (`reqwest` and its TLS stack).
 
 Task Manager groups the WebView2 processes under the app. Its "Memory" column
 (private working set) is the number to compare. Update this table with it.
@@ -199,8 +221,10 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
   through UI Automation, without mouse clicks.
 - The separate task panel window was checked in a browser with stubbed Tauri
   calls: the panel page renders, **Tasks** sends the duck's top to
-  `open_panel`, and `Esc` calls `close_panel`. Showing it in the real app, and
-  the Baseline memory with the extra webview, haven't been measured yet.
+  `open_panel`, and `Esc` calls `close_panel`. In the release build (through
+  UI Automation) **Tasks** shows the panel centred above the duck, the first
+  time once its page has loaded and instantly after that, and closing it
+  hides it and brings the chatbox back. Its memory is in the Baseline.
 - Every mood and pose of the sprite was rendered and checked side by side.
 - The transparent window renders over the desktop as intended.
 - A task inserted with a due time 10 min ahead was notified on the next tick:
