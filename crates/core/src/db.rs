@@ -270,6 +270,14 @@ impl TaskRepo {
         )?)
     }
 
+    /// Moves every task of `from` to `to`, e.g. when a provider's sources get
+    /// more specific. Returns how many moved.
+    pub fn rename_source(&self, from: &str, to: &str) -> Result<usize> {
+        Ok(self
+            .conn
+            .execute("UPDATE tasks SET source = ?2 WHERE source = ?1", [from, to])?)
+    }
+
     /// Deletes every task of `source`, e.g. when its provider is disconnected.
     pub fn delete_source(&self, source: &str) -> Result<usize> {
         Ok(self
@@ -393,9 +401,10 @@ fn ensure_local(task: &Task) -> Result<()> {
     }
 }
 
-/// "notion" -> "Notion", for messages.
+/// "notion" or "notion:<database id>" -> "Notion", for messages.
 fn provider_name(source: &str) -> String {
-    let mut chars = source.chars();
+    let provider = source.split(':').next().unwrap_or(source);
+    let mut chars = provider.chars();
     chars
         .next()
         .map(|c| c.to_uppercase().chain(chars).collect())
@@ -609,6 +618,22 @@ mod tests {
         assert!(matches!(repo.delete(&id), Err(DbError::ReadOnly(_))));
         assert_eq!(repo.delete_source("notion").unwrap(), 1);
         assert!(repo.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn renamed_sources_keep_their_tasks() {
+        let repo = TaskRepo::open_in_memory().unwrap();
+        repo.sync_source("notion", &[remote("a", "A"), remote("b", "B")], now())
+            .unwrap();
+        assert_eq!(repo.rename_source("notion", "notion:db1").unwrap(), 2);
+        let task = by_external(&repo, "a");
+        assert_eq!(task.source, "notion:db1");
+        // Still read-only, and still named after the provider.
+        assert!(matches!(repo.toggle(&task.id, now()), Err(DbError::ReadOnly(p)) if p == "Notion"));
+        // Syncing the new source matches the moved tasks instead of adding them again.
+        repo.sync_source("notion:db1", &[remote("a", "A")], now())
+            .unwrap();
+        assert_eq!(repo.list().unwrap().len(), 1);
     }
 
     #[test]

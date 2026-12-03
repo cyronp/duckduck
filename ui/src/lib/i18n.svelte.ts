@@ -119,6 +119,25 @@ const en = {
   'field.clear': 'Clear',
   'field.notANumber': '“{name}” must be a number',
 
+  // The first-run onboarding.
+  'onboarding.step': 'Step {n} of 3',
+  'onboarding.duck': 'The Duck Duck mascot, a yellow pixel duck',
+  'onboarding.intro':
+    'A little duck that lives on your taskbar and keeps an eye on your tasks. It tells you what’s coming up, worries when things run late and cheers when you get them done.',
+  'onboarding.start': 'Get started',
+  'onboarding.next': 'Next',
+  'onboarding.viewAsk': 'How do you like to see your list?',
+  'onboarding.viewTitle': 'Pick a view for your tasks',
+  'onboarding.viewHint': 'Press Tasks on the duck’s chatbox to open them. You can switch any time in Settings.',
+  'onboarding.notionTitle': 'Bring your tasks from Notion?',
+  'onboarding.notionText':
+    'The duck pulls tasks from your Notion databases every 5 minutes; connect as many as you like. Checking one off or editing it here saves the change to Notion too.',
+  'onboarding.skip': 'Skip for now',
+  'onboarding.doneTitle': 'You’re all set!',
+  'onboarding.doneText':
+    'The duck now lives at the bottom-right of your screen, on the taskbar. Press Tasks in its chatbox to open your list.',
+  'onboarding.go': 'Let’s go',
+
   // The settings page.
   'settings.title': 'Settings',
   'settings.general': 'General',
@@ -135,8 +154,17 @@ const en = {
   'settings.notion': 'Notion sync',
 
   // Notion.
-  'notion.pullingFrom': 'Pulling tasks from',
-  'notion.every': 'every 5 minutes. Checking one off or editing it here saves the change to Notion too.',
+  'notion.intro': 'Tasks come from these databases every 5 minutes. Checking one off or editing it here saves the change to Notion too.',
+  'notion.addAnother': '+ Add another database',
+  'notion.openDatabase': 'Open “{title}” in Notion',
+  'notion.remove': 'Remove',
+  'notion.reallyRemove': 'Remove it and its tasks?',
+  'notion.open': 'open',
+  'notion.overdue': 'overdue',
+  'notion.doneCount': 'done',
+  'notion.secretFrom': 'Same secret as “{title}”',
+  'notion.newSecret': 'A new secret…',
+  'notion.newSecretLabel': 'New integration secret',
   'notion.dueDate': 'Due date',
   'notion.noDate': 'no date property',
   'notion.done': 'Done',
@@ -144,7 +172,6 @@ const en = {
   'notion.lastSync': 'Last sync',
   'notion.syncing': 'Syncing…',
   'notion.never': 'never',
-  'notion.disconnect': 'Disconnect',
   'notion.syncNow': 'Sync now',
   'notion.step1a': 'Create an integration at',
   'notion.step1b': 'and copy its secret.',
@@ -262,6 +289,24 @@ const ptBR: Record<Key, string> = {
   'field.clear': 'Limpar',
   'field.notANumber': '“{name}” precisa ser um número',
 
+  'onboarding.step': 'Passo {n} de 3',
+  'onboarding.duck': 'O mascote do Duck Duck, um pato amarelo de pixel',
+  'onboarding.intro':
+    'Um patinho que mora na sua barra de tarefas e fica de olho nas suas tarefas. Ele avisa o que está chegando, se preocupa quando algo atrasa e comemora quando você termina.',
+  'onboarding.start': 'Começar',
+  'onboarding.next': 'Próximo',
+  'onboarding.viewAsk': 'Como você gosta de ver sua lista?',
+  'onboarding.viewTitle': 'Escolha como ver suas tarefas',
+  'onboarding.viewHint': 'Toque em Tarefas no balão de mensagem do pato para abri-las. Dá para trocar quando quiser nas Configurações.',
+  'onboarding.notionTitle': 'Trazer suas tarefas do Notion?',
+  'onboarding.notionText':
+    'O pato busca tarefas dos seus bancos de dados do Notion a cada 5 minutos; conecte quantos quiser. Concluir ou editar uma tarefa aqui salva a mudança no Notion também.',
+  'onboarding.skip': 'Pular por agora',
+  'onboarding.doneTitle': 'Tudo pronto!',
+  'onboarding.doneText':
+    'Agora o pato mora no canto inferior direito da tela, na barra de tarefas. Toque em Tarefas no balão de mensagem dele para abrir sua lista.',
+  'onboarding.go': 'Vamos lá',
+
   'settings.title': 'Configurações',
   'settings.general': 'Geral',
   'settings.autostart': 'Abrir ao iniciar',
@@ -276,8 +321,17 @@ const ptBR: Record<Key, string> = {
   'view.agendaHint': 'Uma linha do tempo por dia, aberta no agora.',
   'settings.notion': 'Sincronizar com o Notion',
 
-  'notion.pullingFrom': 'Buscando tarefas de',
-  'notion.every': 'a cada 5 minutos. Concluir ou editar uma tarefa aqui salva a mudança no Notion também.',
+  'notion.intro': 'As tarefas vêm destes bancos de dados a cada 5 minutos. Concluir ou editar uma tarefa aqui salva a mudança no Notion também.',
+  'notion.addAnother': '+ Adicionar outro banco de dados',
+  'notion.openDatabase': 'Abrir “{title}” no Notion',
+  'notion.remove': 'Remover',
+  'notion.reallyRemove': 'Remover com as tarefas?',
+  'notion.open': 'abertas',
+  'notion.overdue': 'atrasadas',
+  'notion.doneCount': 'concluídas',
+  'notion.secretFrom': 'O mesmo segredo de “{title}”',
+  'notion.newSecret': 'Um segredo novo…',
+  'notion.newSecretLabel': 'Novo segredo da integração',
   'notion.dueDate': 'Prazo',
   'notion.noDate': 'nenhuma propriedade de data',
   'notion.done': 'Concluída',
@@ -285,7 +339,6 @@ const ptBR: Record<Key, string> = {
   'notion.lastSync': 'Última sincronização',
   'notion.syncing': 'Sincronizando…',
   'notion.never': 'nunca',
-  'notion.disconnect': 'Desconectar',
   'notion.syncNow': 'Sincronizar agora',
   'notion.step1a': 'Crie uma integração em',
   'notion.step1b': 'e copie o segredo dela.',

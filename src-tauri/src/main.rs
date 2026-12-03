@@ -4,6 +4,7 @@
 mod background;
 mod commands;
 mod notion;
+mod onboarding;
 mod settings;
 mod state;
 mod tray;
@@ -34,10 +35,12 @@ fn main() {
             commands::connect_notion,
             commands::disconnect_notion,
             commands::sync_notion,
+            commands::open_notion_database,
             commands::get_settings,
             commands::set_language,
             commands::set_autostart,
             commands::set_task_view,
+            commands::finish_onboarding,
             commands::open_task_source,
             commands::get_stage,
             commands::move_widget,
@@ -48,11 +51,19 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             app.manage(state::AppState::open(&dir.join("tasks.db"))?);
             tray::create(app.handle())?;
-            // The duck widget is always shown; open it without stealing focus.
-            window::open(app.handle(), false);
+            // The first run starts with the onboarding, which brings the duck
+            // out when it's done. After that the duck shows at once, without
+            // stealing focus.
+            if onboarding::needed(app.handle()) {
+                onboarding::open(app.handle())?;
+            } else {
+                window::open(app.handle(), false);
+            }
             // The first tick fires immediately: tooltip and toasts are current at startup.
             background::spawn(app.handle().clone());
-            // Syncs at startup (if connected), then every few minutes.
+            // Brings an older version's one database into the list of
+            // connections, then syncs them at startup and every few minutes.
+            notion::migrate(app.handle());
             notion::spawn(app.handle().clone());
             Ok(())
         })

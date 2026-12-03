@@ -91,8 +91,8 @@ export const updateTask = (id: string, input: TaskInput) =>
 export const editNotionTask = (id: string, edits: Field[]) =>
   invoke<Task>('edit_notion_task', { id, edits });
 
-/** The options of the Notion database's select, multi-select and status properties, by name. */
-export const notionOptions = () => invoke<Record<string, Choice[]>>('notion_options');
+/** The options of the select, multi-select and status properties of the database task `id` comes from, by name. */
+export const notionOptions = (id: string) => invoke<Record<string, Choice[]>>('notion_options', { id });
 
 /** For a synced task, checks it off at its source too (e.g. in Notion). */
 export const toggleTask = (id: string) => invoke<Task>('toggle_task', { id });
@@ -129,9 +129,15 @@ export const isSynced = (task: Task) => task.source !== 'local';
 /** Opens a synced task's page (e.g. in Notion). */
 export const openTaskSource = (id: string) => invoke<void>('open_task_source', { id });
 
-export interface NotionStatus {
-  connected: boolean;
-  database_title: string | null;
+/** A Notion database's icon: an emoji, or a picture's link. */
+export type NotionIcon = { kind: 'emoji'; value: string } | { kind: 'image'; value: string };
+
+/** One connected Notion database. */
+export interface NotionConnection {
+  /** The database's id. */
+  id: string;
+  title: string;
+  icon: NotionIcon | null;
   syncing: boolean;
   /** RFC 3339, UTC. */
   last_sync: string | null;
@@ -139,16 +145,34 @@ export interface NotionStatus {
   /** The properties the last sync read due dates and "done" from. */
   due_property: string | null;
   done_property: string | null;
+  /** Its tasks here: still open, of those past due, and done. */
+  open_tasks: number;
+  overdue_tasks: number;
+  done_tasks: number;
+}
+
+export interface NotionStatus {
+  connections: NotionConnection[];
+  /** Whether any database is syncing. */
+  syncing: boolean;
 }
 
 export const notionStatus = () => invoke<NotionStatus>('notion_status');
 
-/** `database` is a link to the Notion database, or its id. Syncs once connected. */
-export const connectNotion = (token: string, database: string) =>
-  invoke<NotionStatus>('connect_notion', { token, database });
+/**
+ * Connects a database (`database` is its link or id) and syncs it. With an
+ * empty `token`, `reuse` names a connected database whose secret to use.
+ */
+export const connectNotion = (token: string, database: string, reuse: string | null = null) =>
+  invoke<NotionStatus>('connect_notion', { token, database, reuse });
 
-export const disconnectNotion = () => invoke<NotionStatus>('disconnect_notion');
+/** Forgets a connected database and removes its tasks here. */
+export const disconnectNotion = (id: string) => invoke<NotionStatus>('disconnect_notion', { id });
 
+/** Opens a connected database in Notion. */
+export const openNotionDatabase = (id: string) => invoke<void>('open_notion_database', { id });
+
+/** Syncs every connected database. */
 export const syncNotion = () => invoke<NotionStatus>('sync_notion');
 
 /** Fires whenever the Notion status changes (sync start and end, connect, disconnect). */
@@ -191,6 +215,9 @@ export interface Settings {
 
 /** How the task panel lays out the list. */
 export type TaskView = 'grouped' | 'filters' | 'agenda';
+
+/** Ends the first-run onboarding: closes it for good and brings the duck out. */
+export const finishOnboarding = () => invoke<void>('finish_onboarding');
 
 /** Switches how the task panel lays out the list. */
 export const setTaskView = (view: TaskView) => invoke<Settings>('set_task_view', { view });

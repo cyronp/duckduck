@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Permissions for the duck widget and its task panel (both created at runtime).","local":true,"windows":["mascot","tasks"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"Permissions for the duck widget, its task panel and the first-run onboarding (all created at runtime).","local":true,"windows":["mascot","tasks","onboarding"],"permissions":["core:default","core:window:allow-start-dragging"]}}

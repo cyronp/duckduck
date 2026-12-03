@@ -1,19 +1,21 @@
 <script lang="ts">
-  // The settings page's Notion section: connects a Notion database (pulled
-  // in; changes made in the app are written back), or shows the connection's
-  // state with "Sync now" and "Disconnect".
+  // The settings page's Notion section: a card for each connected database
+  // (open it, see what's synced, remove it), "Sync now" for all of them, and
+  // a form to connect another. With none connected, the form shows at once.
   import { onMount } from 'svelte';
   import * as api from '../lib/api';
   import { t } from '../lib/i18n.svelte';
-  import { timeAgo } from '../lib/time';
+  import NotionConnectForm from './NotionConnectForm.svelte';
+  import NotionDatabaseCard from './NotionDatabaseCard.svelte';
 
   let { now }: { now: number } = $props();
 
   let status = $state<api.NotionStatus | null>(null);
-  let token = $state('');
-  let database = $state('');
+  let adding = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
+
+  const connections = $derived(status?.connections ?? []);
 
   async function act(action: () => Promise<api.NotionStatus>) {
     busy = true;
@@ -27,14 +29,6 @@
     }
   }
 
-  function connect(event: SubmitEvent) {
-    event.preventDefault();
-    if (!token.trim() || !database.trim() || busy) return;
-    act(() => api.connectNotion(token, database)).then(() => {
-      if (status?.connected) token = database = '';
-    });
-  }
-
   onMount(() => {
     api.notionStatus().then((s) => (status = s));
     const unlisten = api.onNotionChanged((s) => (status = s));
@@ -44,59 +38,44 @@
   });
 </script>
 
-{#if status?.connected}
+{#if status}
   <div class="notion">
-    <p>
-      {t('notion.pullingFrom')} <strong>{status.database_title}</strong>
-      {t('notion.every')}
-    </p>
-    <dl>
-      <dt>{t('notion.dueDate')}</dt>
-      <dd>{status.due_property ?? (status.last_sync ? t('notion.noDate') : '…')}</dd>
-      <dt>{t('notion.done')}</dt>
-      <dd>{status.done_property ?? (status.last_sync ? t('notion.noDone') : '…')}</dd>
-      <dt>{t('notion.lastSync')}</dt>
-      <dd>
-        {#if status.syncing}{t('notion.syncing')}{:else if status.last_sync}{timeAgo(status.last_sync, now)}{:else}{t(
-            'notion.never',
-          )}{/if}
-      </dd>
-    </dl>
-    {#if status.last_error}<p class="error">{status.last_error}</p>{/if}
-    {#if error}<p class="error">{error}</p>{/if}
-    <div class="actions">
-      <button class="btn quiet" disabled={busy} onclick={() => act(api.disconnectNotion)}>
-        {t('notion.disconnect')}
-      </button>
-      <button class="btn" disabled={busy || status.syncing} onclick={() => act(api.syncNotion)}>
-        {t('notion.syncNow')}
-      </button>
-    </div>
+    {#if connections.length === 0}
+      <NotionConnectForm {connections} onConnected={(s) => (status = s)} />
+    {:else}
+      <p>{t('notion.intro')}</p>
+      <div class="cards">
+        {#each connections as connection (connection.id)}
+          <NotionDatabaseCard
+            {connection}
+            {now}
+            disabled={busy}
+            onRemove={(id) => act(() => api.disconnectNotion(id))}
+          />
+        {/each}
+      </div>
+      {#if error}<p class="error">{error}</p>{/if}
+      {#if adding}
+        <div class="add">
+          <NotionConnectForm
+            {connections}
+            onConnected={(s) => {
+              status = s;
+              adding = false;
+            }}
+            onCancel={() => (adding = false)}
+          />
+        </div>
+      {:else}
+        <div class="actions">
+          <button class="btn quiet" onclick={() => (adding = true)}>{t('notion.addAnother')}</button>
+          <button class="btn" disabled={busy || status.syncing} onclick={() => act(api.syncNotion)}>
+            {status.syncing ? t('notion.syncing') : t('notion.syncNow')}
+          </button>
+        </div>
+      {/if}
+    {/if}
   </div>
-{:else if status}
-  <form class="notion" onsubmit={connect}>
-    <ol>
-      <li>{t('notion.step1a')} <strong>notion.so/profile/integrations</strong> {t('notion.step1b')}</li>
-      <li>
-        {t('notion.step2a')} <strong>•••</strong> → <strong>{t('notion.connections')}</strong> → {t('notion.step2b')}
-      </li>
-      <li>{t('notion.step3')}</li>
-    </ol>
-    <label>
-      {t('notion.secret')}
-      <input type="password" bind:value={token} placeholder="ntn_…" autocomplete="off" />
-    </label>
-    <label>
-      {t('notion.link')}
-      <input bind:value={database} placeholder="https://www.notion.so/…" autocomplete="off" />
-    </label>
-    {#if error}<p class="error">{error}</p>{/if}
-    <div class="actions">
-      <button type="submit" class="btn" disabled={busy || !token.trim() || !database.trim()}>
-        {busy ? t('notion.connecting') : t('notion.connect')}
-      </button>
-    </div>
-  </form>
 {/if}
 
 <style>
@@ -105,53 +84,17 @@
     flex-direction: column;
     gap: 10px;
   }
-  p,
-  ol {
+  p {
     margin: 0;
   }
-  ol {
-    padding-left: 18px;
+  .cards {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 8px;
   }
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 12px;
-    margin: 0;
-  }
-  dt {
-    color: var(--muted);
-  }
-  dd {
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  input {
-    min-width: 0;
-    font: inherit;
-    font-size: 14px;
-    padding: 5px 8px;
-    border: 0;
-    border-radius: 0;
-    background: #fff;
-    color: inherit;
-    outline: none;
-    box-shadow: inset 0 0 0 2px var(--paper-2);
-  }
-  input:focus {
-    box-shadow: inset 0 0 0 2px var(--ink);
-  }
-  input::placeholder {
-    color: var(--muted);
+  .add {
+    padding-top: 10px;
+    border-top: 2px dashed var(--paper-2);
   }
   .error {
     padding: 6px 8px;

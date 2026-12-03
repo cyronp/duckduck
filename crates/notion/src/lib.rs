@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use chrono::Local;
 use mascot_core::RemoteTask;
 use reqwest::{Method, RequestBuilder, StatusCode};
-use serde::{de::DeserializeOwned, Deserialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub use fields::{edit_properties, Choice, DateRange, Field, FieldEdit, FieldValue, Role};
@@ -67,6 +67,30 @@ pub struct Database {
     pub title: String,
     /// The first of the database's data sources.
     pub data_source_id: String,
+    /// Its icon, if it has one that lasts (see [`Icon::from_value`]).
+    pub icon: Option<Icon>,
+}
+
+/// A database's icon: an emoji, or a picture at a lasting link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum Icon {
+    Emoji(String),
+    Image(String),
+}
+
+impl Icon {
+    /// Reads Notion's icon object. An uploaded file's link expires within the
+    /// hour, so those count as no icon.
+    pub fn from_value(value: &Value) -> Option<Self> {
+        let url = |kind: &str| Some(value.get(kind)?.get("url")?.as_str()?.to_owned());
+        match value.get("type")?.as_str()? {
+            "emoji" => Some(Self::Emoji(value.get("emoji")?.as_str()?.to_owned())),
+            "external" => url("external").map(Self::Image),
+            "custom_emoji" => url("custom_emoji").map(Self::Image),
+            _ => None,
+        }
+    }
 }
 
 /// The tasks of one data source and the schema they were read with.
@@ -127,6 +151,8 @@ impl Client {
             title: Vec<RichText>,
             #[serde(default)]
             data_sources: Vec<DataSourceRef>,
+            #[serde(default)]
+            icon: Option<Value>,
         }
         #[derive(Deserialize)]
         struct DataSourceRef {
@@ -154,6 +180,7 @@ impl Client {
                 t => t.to_owned(),
             },
             data_source_id,
+            icon: raw.icon.as_ref().and_then(Icon::from_value),
         })
     }
 
@@ -287,6 +314,24 @@ mod tests {
             page_url(ID),
             "https://www.notion.so/a8aec43384f447ed84390e8e42c2e089"
         );
+    }
+
+    #[test]
+    fn reads_lasting_icons_only() {
+        let icon = |v: Value| Icon::from_value(&v);
+        assert_eq!(
+            icon(json!({"type": "emoji", "emoji": "✅"})),
+            Some(Icon::Emoji("✅".into()))
+        );
+        assert_eq!(
+            icon(json!({"type": "external", "external": {"url": "https://x.test/i.png"}})),
+            Some(Icon::Image("https://x.test/i.png".into()))
+        );
+        assert_eq!(
+            icon(json!({"type": "file", "file": {"url": "https://s3.test/i.png", "expiry_time": "2026-12-03T00:00:00Z"}})),
+            None
+        );
+        assert_eq!(icon(json!(null)), None);
     }
 
     #[test]
