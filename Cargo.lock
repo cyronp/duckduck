@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -2529,7 +2529,7 @@ dependencies = [
 
 [[package]]
 name = "notion"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "core",
@@ -4178,7 +4178,7 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 
 [[package]]
 name = "task-mascot"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "chrono",
