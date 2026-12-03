@@ -18,7 +18,7 @@ const en = {
   'duck.closeLabel': 'Close the duck (it stays in the tray)',
   'duck.poke': 'Poke the duck',
   'duck.panicking': 'Duck panicking',
-  'duck.looking': 'Duck looking {mood}',
+  'duck.looking': 'Duck: {mood}',
   'mood.happy': 'chill',
   'mood.proud': 'proud',
   'mood.alert': 'heads up',
@@ -68,7 +68,7 @@ const en = {
   'filter.today': 'Today',
   'filter.notion': 'Notion',
   'filter.done': 'Done',
-  'search.placeholder': 'Search {n} tasks',
+  'search.placeholder': { one: 'Search 1 task', other: 'Search {n} tasks' },
   'search.label': 'Search tasks',
   'agenda.yesterday': 'Yesterday',
   'agenda.today': 'Today',
@@ -187,14 +187,20 @@ const en = {
 
 export type Key = keyof typeof en;
 
-const ptBR: Record<Key, string> = {
+/**
+ * A text, or one per count when it holds a number: `one` when the `n` passed
+ * to `t()` is 1, `other` for every other `n`.
+ */
+type Message = string | { one: string; other: string };
+
+const ptBR: Record<Key, Message> = {
   'duck.tasks': 'Tarefas',
-  'duck.overdue': '{n} atrasadas',
+  'duck.overdue': { one: '1 atrasada', other: '{n} atrasadas' },
   'duck.close': 'Fechar',
-  'duck.closeLabel': 'Fechar o pato (ele continua na bandeja)',
+  'duck.closeLabel': 'Fechar o pato (ele continua na área de notificação)',
   'duck.poke': 'Cutucar o pato',
   'duck.panicking': 'Pato em pânico',
-  'duck.looking': 'Pato {mood}',
+  'duck.looking': 'Pato: {mood}',
   'mood.happy': 'de boa',
   'mood.proud': 'orgulhoso',
   'mood.alert': 'atenção',
@@ -227,12 +233,12 @@ const ptBR: Record<Key, string> = {
   'list.detailsOf': 'Ver detalhes de “{title}”',
   'list.noMatch': 'Nada por aqui. Quack!',
   'list.noDate': 'sem data',
-  'list.doneAt': 'concluída {when}',
+  'list.doneAt': 'concluída em {when}',
 
   'group.overdue': 'Atrasadas',
   'group.today': 'Hoje',
   'group.week': 'Próximos 7 dias',
-  'group.later': 'Mais tarde',
+  'group.later': 'Depois',
   'group.none': 'Sem data',
   'group.done': 'Concluídas',
   'filter.label': 'Filtrar tarefas',
@@ -240,8 +246,8 @@ const ptBR: Record<Key, string> = {
   'filter.late': 'Atrasadas',
   'filter.today': 'Hoje',
   'filter.notion': 'Notion',
-  'filter.done': 'Feitas',
-  'search.placeholder': 'Buscar em {n} tarefas',
+  'filter.done': 'Concluídas',
+  'search.placeholder': { one: 'Buscar em 1 tarefa', other: 'Buscar em {n} tarefas' },
   'search.label': 'Buscar tarefas',
   'agenda.yesterday': 'Ontem',
   'agenda.today': 'Hoje',
@@ -249,16 +255,16 @@ const ptBR: Record<Key, string> = {
   'agenda.now': 'Agora',
   'agenda.allDay': 'o dia todo',
   'agenda.someday': 'Algum dia',
-  'agenda.late': '↑ {n} atrasadas',
+  'agenda.late': { one: '↑ 1 atrasada', other: '↑ {n} atrasadas' },
 
   'time.justNow': 'agora mesmo',
   'time.ago': 'há {span}',
   'time.dueNow': 'vence agora',
-  'time.overdue': '{span} atrasada',
+  'time.overdue': '{span} de atraso',
   'time.in': 'em {span}',
   'status.done': 'Concluída',
   'status.overdue': 'Atrasada',
-  'status.dueSoon': 'Vence logo',
+  'status.dueSoon': 'Vence em breve',
   'status.todo': 'A fazer',
 
   'detail.openNotion': 'Abrir no Notion',
@@ -266,7 +272,7 @@ const ptBR: Record<Key, string> = {
   'detail.due': 'Prazo',
   'detail.added': 'Criada',
   'detail.done': 'Concluída',
-  'detail.doneHint': 'O Notion não registra quando uma tarefa foi concluída: esta é a hora em que o app a viu concluída',
+  'detail.doneHint': 'O Notion não registra quando uma tarefa é concluída; este é o momento em que o app percebeu a conclusão',
   'detail.description': 'Descrição',
   'detail.delete': 'Excluir',
   'detail.reallyDelete': 'Excluir mesmo?',
@@ -292,25 +298,25 @@ const ptBR: Record<Key, string> = {
   'onboarding.step': 'Passo {n} de 3',
   'onboarding.duck': 'O mascote do Duck Duck, um pato amarelo de pixel',
   'onboarding.intro':
-    'Um patinho que mora na sua barra de tarefas e fica de olho nas suas tarefas. Ele avisa o que está chegando, se preocupa quando algo atrasa e comemora quando você termina.',
+    'Um patinho que mora na sua barra de tarefas e fica de olho nas suas tarefas. Ele avisa o que está chegando, se preocupa quando algo atrasa e comemora quando você dá conta delas.',
   'onboarding.start': 'Começar',
   'onboarding.next': 'Próximo',
   'onboarding.viewAsk': 'Como você gosta de ver sua lista?',
   'onboarding.viewTitle': 'Escolha como ver suas tarefas',
-  'onboarding.viewHint': 'Toque em Tarefas no balão de mensagem do pato para abri-las. Dá para trocar quando quiser nas Configurações.',
+  'onboarding.viewHint': 'Clique em Tarefas no balão do pato para abri-las. Dá para trocar quando quiser nas Configurações.',
   'onboarding.notionTitle': 'Trazer suas tarefas do Notion?',
   'onboarding.notionText':
-    'O pato busca tarefas dos seus bancos de dados do Notion a cada 5 minutos; conecte quantos quiser. Concluir ou editar uma tarefa aqui salva a mudança no Notion também.',
-  'onboarding.skip': 'Pular por agora',
+    'O pato busca tarefas dos seus bancos de dados do Notion a cada 5 minutos; conecte quantos quiser. Concluir ou editar uma tarefa aqui também salva a mudança no Notion.',
+  'onboarding.skip': 'Pular por enquanto',
   'onboarding.doneTitle': 'Tudo pronto!',
   'onboarding.doneText':
-    'Agora o pato mora no canto inferior direito da tela, na barra de tarefas. Toque em Tarefas no balão de mensagem dele para abrir sua lista.',
+    'Agora o pato mora no canto inferior direito da tela, na barra de tarefas. Clique em Tarefas no balão dele para abrir sua lista.',
   'onboarding.go': 'Vamos lá',
 
   'settings.title': 'Configurações',
   'settings.general': 'Geral',
   'settings.autostart': 'Abrir ao iniciar',
-  'settings.autostartHint': 'Abre o pato quando você entra no computador.',
+  'settings.autostartHint': 'Abre o pato assim que você liga o computador.',
   'settings.language': 'Idioma',
   'settings.view': 'Lista de tarefas',
   'view.grouped': 'Agrupada',
@@ -318,24 +324,24 @@ const ptBR: Record<Key, string> = {
   'view.filters': 'Busca e filtros',
   'view.filtersHint': 'Busca, abas e a data embaixo de cada tarefa.',
   'view.agenda': 'Agenda',
-  'view.agendaHint': 'Uma linha do tempo por dia, aberta no agora.',
-  'settings.notion': 'Sincronizar com o Notion',
+  'view.agendaHint': 'Uma linha do tempo dia a dia, que já abre no momento atual.',
+  'settings.notion': 'Sincronização com o Notion',
 
-  'notion.intro': 'As tarefas vêm destes bancos de dados a cada 5 minutos. Concluir ou editar uma tarefa aqui salva a mudança no Notion também.',
+  'notion.intro': 'As tarefas vêm destes bancos de dados a cada 5 minutos. Concluir ou editar uma tarefa aqui também salva a mudança no Notion.',
   'notion.addAnother': '+ Adicionar outro banco de dados',
   'notion.openDatabase': 'Abrir “{title}” no Notion',
   'notion.remove': 'Remover',
-  'notion.reallyRemove': 'Remover com as tarefas?',
-  'notion.open': 'abertas',
-  'notion.overdue': 'atrasadas',
-  'notion.doneCount': 'concluídas',
+  'notion.reallyRemove': 'Remover junto com as tarefas?',
+  'notion.open': { one: 'aberta', other: 'abertas' },
+  'notion.overdue': { one: 'atrasada', other: 'atrasadas' },
+  'notion.doneCount': { one: 'concluída', other: 'concluídas' },
   'notion.secretFrom': 'O mesmo segredo de “{title}”',
   'notion.newSecret': 'Um segredo novo…',
   'notion.newSecretLabel': 'Novo segredo da integração',
   'notion.dueDate': 'Prazo',
-  'notion.noDate': 'nenhuma propriedade de data',
-  'notion.done': 'Concluída',
-  'notion.noDone': 'nenhuma caixa de seleção ou status',
+  'notion.noDate': 'sem propriedade de data',
+  'notion.done': 'Conclusão',
+  'notion.noDone': 'sem caixa de seleção nem status',
   'notion.lastSync': 'Última sincronização',
   'notion.syncing': 'Sincronizando…',
   'notion.never': 'nunca',
@@ -344,7 +350,7 @@ const ptBR: Record<Key, string> = {
   'notion.step1b': 'e copie o segredo dela.',
   'notion.step2a': 'No seu banco de dados de tarefas:',
   'notion.connections': 'Conexões',
-  'notion.step2b': 'adicione-a.',
+  'notion.step2b': 'adicione a integração.',
   'notion.step3': 'Cole o segredo e o link do banco de dados abaixo.',
   'notion.secret': 'Segredo da integração',
   'notion.link': 'Link do banco de dados',
@@ -352,7 +358,7 @@ const ptBR: Record<Key, string> = {
   'notion.connecting': 'Conectando…',
 };
 
-const messages: Record<Lang, Record<Key, string>> = { en, 'pt-BR': ptBR };
+const messages: Record<Lang, Record<Key, Message>> = { en, 'pt-BR': ptBR };
 
 let current = $state<Lang>('en');
 
@@ -364,9 +370,14 @@ export function setLang(code: string) {
   document.documentElement.lang = current;
 }
 
-/** The text for `key`, with `{name}` placeholders filled from `vars`. */
+/**
+ * The text for `key`, with `{name}` placeholders filled from `vars`. A text
+ * with a form per count picks it by `vars.n`.
+ */
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return messages[current][key].replace(/\{(\w+)\}/g, (all, name) =>
+  const message = messages[current][key];
+  const text = typeof message === 'string' ? message : vars.n === 1 ? message.one : message.other;
+  return text.replace(/\{(\w+)\}/g, (all, name) =>
     name in vars ? String(vars[name]) : all,
   );
 }

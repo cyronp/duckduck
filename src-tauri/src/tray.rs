@@ -17,7 +17,7 @@ pub const TRAY_ID: &str = "main";
 fn menu(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {
     let [show, sync, quit] = match lang {
         Lang::En => ["Show duck", "Sync Notion", "Quit"],
-        Lang::PtBr => ["Mostrar pato", "Sincronizar Notion", "Sair"],
+        Lang::PtBr => ["Mostrar pato", "Sincronizar com o Notion", "Sair"],
     };
     let open = MenuItem::with_id(app, "open", show, true, None::<&str>)?;
     let sync = MenuItem::with_id(app, "sync-notion", sync, true, None::<&str>)?;

@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use anyhow::Context;
 use chrono::{Local, Utc};
 use mascot_core::{
-    compute_mood, compute_stats, next_task, DbError, Lang, Mood, MoodTracker, SpeechGenerator,
-    Stats, TaskRepo, TemplateSpeech,
+    compute_mood, compute_stats, next_task, speech::plural, DbError, Lang, Mood, MoodTracker,
+    SpeechGenerator, Stats, TaskRepo, TemplateSpeech,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -104,6 +104,10 @@ fn tooltip(s: &MascotState, lang: Lang) -> String {
     let emoji = s.mood.emoji();
     match lang {
         Lang::En => format!("{emoji} {overdue} overdue · {pending} pending"),
-        Lang::PtBr => format!("{emoji} {overdue} atrasadas · {pending} pendentes"),
+        Lang::PtBr => format!(
+            "{emoji} {} · {}",
+            plural(overdue, "atrasada", "atrasadas"),
+            plural(pending, "pendente", "pendentes")
+        ),
     }
 }

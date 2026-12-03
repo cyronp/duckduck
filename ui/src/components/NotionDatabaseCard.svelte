@@ -64,11 +64,11 @@
   </div>
 
   <p class="counts">
-    <span><b>{connection.open_tasks}</b> {t('notion.open')}</span>
+    <span><b>{connection.open_tasks}</b> {t('notion.open', { n: connection.open_tasks })}</span>
     {#if connection.overdue_tasks > 0}
-      <span class="late"><b>{connection.overdue_tasks}</b> {t('notion.overdue')}</span>
+      <span class="late"><b>{connection.overdue_tasks}</b> {t('notion.overdue', { n: connection.overdue_tasks })}</span>
     {/if}
-    <span><b>{connection.done_tasks}</b> {t('notion.doneCount')}</span>
+    <span><b>{connection.done_tasks}</b> {t('notion.doneCount', { n: connection.done_tasks })}</span>
   </p>
 
   <dl>

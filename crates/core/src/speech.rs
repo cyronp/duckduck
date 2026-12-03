@@ -120,18 +120,18 @@ fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
     match mood {
         Mood::Desperate => vec![
             format!(
-                "{overdue} tarefas atrasadas! 😱 Vamos começar por “{title}”, que está {late} atrasada."
+                "{overdue} tarefas atrasadas! 😱 Vamos começar por “{title}”, que já tem {late} de atraso."
             ),
             format!("Socorro! “{title}” está {late} atrasada e não é a única…"),
             format!("Respira fundo. Uma de cada vez: “{title}” primeiro. A gente consegue!"),
         ],
         Mood::Worried => vec![
             format!("Ih, “{title}” venceu há {late} 😟"),
-            format!("Ei… “{title}” está atrasada. Bora resolver agora?"),
-            format!("Não paro de pensar em “{title}”. Já está {late} atrasada!"),
+            format!("Ei… “{title}” já passou do prazo. Bora resolver agora?"),
+            format!("Não paro de pensar em “{title}”. Já são {late} de atraso!"),
         ],
         Mood::Alert => vec![
-            format!("Ei! Faltam {left} para “{title}” 😬"),
+            format!("Ei! Só {left} para “{title}” 😬"),
             format!("Atenção: “{title}” vence em {left}."),
             format!("Tique-taque… “{title}” em {left}!"),
         ],
@@ -157,7 +157,7 @@ fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
         Mood::Happy => vec![
             format!("Tudo certo! {} na lista, nada urgente 😊", tasks(*pending)),
             "Sem pressa agora. Que tal escolher algo pequeno e resolver?".into(),
-            format!("Próxima: “{title}”. Com calma!"),
+            format!("Próxima: “{title}”. Vai com calma!"),
         ],
     }
 }
@@ -178,7 +178,7 @@ pub fn format_duration(d: Duration) -> String {
 }
 
 /// "1 task", "3 tasks": `n` and the word for it.
-fn plural(n: u32, one: &str, many: &str) -> String {
+pub fn plural(n: u32, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")
     } else {
