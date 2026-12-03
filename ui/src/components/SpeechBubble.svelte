@@ -87,14 +87,19 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  /* When the mood and the button don't fit on one row, the button wraps onto
+     a second one (still on the right) and the bubble grows upward. */
   footer {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
-    justify-content: space-between;
     gap: 6px;
     font-size: 12px;
   }
   .tag {
+    margin-right: auto;
+    white-space: nowrap;
     padding: 1px 6px;
     text-transform: uppercase;
     font-weight: 600;

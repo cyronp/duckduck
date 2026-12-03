@@ -27,8 +27,9 @@ use tauri::{
 
 pub const LABEL: &str = "mascot";
 pub const PANEL_LABEL: &str = "tasks";
-/// Logical sizes (width, height).
-const COMPACT: (f64, f64) = (220.0, 200.0);
+/// Logical sizes (width, height). The duck widget is tall enough for the
+/// biggest chatbox: four lines of speech over a footer wrapped onto two rows.
+const COMPACT: (f64, f64) = (220.0, 232.0);
 const PANEL: (f64, f64) = (360.0, 420.0);
 /// Space between the panel window's bottom edge and the top of the duck.
 const PANEL_GAP: f64 = 8.0;

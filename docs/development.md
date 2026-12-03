@@ -65,7 +65,7 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   needs them now.
 - **The duck walks by moving the whole window.** A full-width transparent strip
   above the taskbar would block clicks along the bottom of every app. So the
-  widget stays small (220×200 compact) and *it* walks. `wander.ts` picks the
+  widget stays small (220×232 compact) and *it* walks. `wander.ts` picks the
   actions and calls `move_widget(x)` once per step (3 px, one sprite pixel at 3×,
   every 100 ms, or 50 ms when the duck is panicking). Rust clamps `x` to the
   work area and keeps the window on the taskbar. That costs a few IPC calls a
