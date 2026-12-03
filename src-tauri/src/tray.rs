@@ -41,7 +41,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         // only 16 px at 100% scale, where the whole duck reads tiny. 32x32 is
         // the head's 16x16 sprite pixels at 2x, so 100% and 200% stay crisp.
         .icon(tauri::include_image!("icons/tray.png"))
-        .tooltip("Task Mascot")
+        .tooltip("Duck Duck")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

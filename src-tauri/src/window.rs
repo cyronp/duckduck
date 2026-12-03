@@ -272,7 +272,7 @@ fn builder<'a>(
 
 fn build(app: &AppHandle, focus: bool) -> tauri::Result<()> {
     let started = Instant::now();
-    let window = builder(app, LABEL, "Task Mascot", COMPACT, focus)
+    let window = builder(app, LABEL, "Duck Duck", COMPACT, focus)
         .on_page_load(move |_, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 eprintln!("duck widget ready in {} ms", started.elapsed().as_millis());

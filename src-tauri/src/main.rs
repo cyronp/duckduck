@@ -68,7 +68,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Task Mascot")
+        .expect("error while building Duck Duck")
         .run(|_app, event| {
             // Closing the last window requests exit with `code: None`; keep
             // running in the tray. `app.exit()` (the Quit item) passes Some(code).
