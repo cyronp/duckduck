@@ -197,7 +197,7 @@ const ptBR: Record<Key, Message> = {
   'duck.tasks': 'Tarefas',
   'duck.overdue': { one: '1 atrasada', other: '{n} atrasadas' },
   'duck.close': 'Fechar',
-  'duck.closeLabel': 'Fechar o pato (ele continua na bandeja)',
+  'duck.closeLabel': 'Fechar o pato (ele continua na área de notificação)',
   'duck.poke': 'Cutucar o pato',
   'duck.panicking': 'Pato em pânico',
   'duck.looking': 'Pato: {mood}',
@@ -303,14 +303,14 @@ const ptBR: Record<Key, Message> = {
   'onboarding.next': 'Próximo',
   'onboarding.viewAsk': 'Como você gosta de ver sua lista?',
   'onboarding.viewTitle': 'Escolha como ver suas tarefas',
-  'onboarding.viewHint': 'Toque em Tarefas no balão de mensagem do pato para abri-las. Dá para trocar quando quiser nas Configurações.',
+  'onboarding.viewHint': 'Clique em Tarefas no balão do pato para abri-las. Dá para trocar quando quiser nas Configurações.',
   'onboarding.notionTitle': 'Trazer suas tarefas do Notion?',
   'onboarding.notionText':
     'O pato busca tarefas dos seus bancos de dados do Notion a cada 5 minutos; conecte quantos quiser. Concluir ou editar uma tarefa aqui também salva a mudança no Notion.',
   'onboarding.skip': 'Pular por enquanto',
   'onboarding.doneTitle': 'Tudo pronto!',
   'onboarding.doneText':
-    'Agora o pato mora no canto inferior direito da tela, na barra de tarefas. Toque em Tarefas no balão de mensagem dele para abrir sua lista.',
+    'Agora o pato mora no canto inferior direito da tela, na barra de tarefas. Clique em Tarefas no balão dele para abrir sua lista.',
   'onboarding.go': 'Vamos lá',
 
   'settings.title': 'Configurações',
