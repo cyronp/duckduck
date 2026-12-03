@@ -214,13 +214,16 @@
   .task:hover {
     background: #fff3d6;
   }
+  /* Times ("14:40") fit on one line. A longer label like "o dia todo" wraps
+     onto two instead of being cut, and the column keeps its width so the
+     timeline stays straight. */
   .time {
     flex-shrink: 0;
     width: 48px;
     padding-left: 10px;
     font-size: 11px;
+    line-height: 1.15;
     color: var(--muted);
-    white-space: nowrap;
     overflow: hidden;
   }
   .time.late {
