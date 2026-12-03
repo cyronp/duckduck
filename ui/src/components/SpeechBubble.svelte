@@ -81,11 +81,14 @@
     font-size: 13.5px;
     line-height: 1.3;
     user-select: text;
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    /* Four lines at most (the window's height allows no more); a longer
+       message scrolls. */
+    max-height: calc(4 * 1.3em);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  p::-webkit-scrollbar {
+    width: 4px;
   }
   /* When the mood and the button don't fit on one row, the button wraps onto
      a second one (still on the right) and the bubble grows upward. */
