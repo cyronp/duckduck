@@ -80,7 +80,11 @@ The app finds the right properties on its own: the title, a description (*Descri
 
 ## Install
 
-There's no prebuilt download yet: build it from source.
+Download the installer from the [latest release](https://github.com/cyronp/duckduck/releases/latest): `Duck.Duck_<version>_x64-setup.exe`, or the `.msi` if you prefer. It runs on Windows 10 and 11, which ship with WebView2.
+
+The installers aren't code-signed yet, so Windows SmartScreen may warn the first time: **More info** → **Run anyway**.
+
+### Build from source
 
 Prerequisites (Windows 10 or 11):
 
