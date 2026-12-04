@@ -15,6 +15,11 @@
 //! that, so later clicks open it instantly. Until then it costs no WebView2
 //! renderer. The close button destroys both; the tray icon brings the duck
 //! back where it was.
+//!
+//! After a while without interaction the duck naps: the page plays it ducking
+//! under the taskbar and calls `go_away`, which hides the window (a hidden
+//! window takes no clicks, unlike a transparent one). It stays loaded, so a
+//! reminder or the tray brings it back at once through `come_back`.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -27,6 +32,8 @@ use tauri::{
 
 pub const LABEL: &str = "mascot";
 pub const PANEL_LABEL: &str = "tasks";
+/// Emitted to the duck page when it comes back from a nap.
+pub const DUCK_RETURNED: &str = "duck-returned";
 /// Logical sizes (width, height). The duck widget is tall enough for the
 /// biggest chatbox: four lines of speech over a footer wrapped onto two rows.
 const COMPACT: (f64, f64) = (220.0, 232.0);
@@ -55,6 +62,19 @@ pub struct WindowState {
     /// The primary monitor's work area and when it was read. The duck steps
     /// 10–20 times a second; this spares each step a monitor query.
     area: Mutex<Option<(WorkArea, Instant)>>,
+    /// Whether the duck is napping: its window hidden until it comes back.
+    away: Mutex<bool>,
+}
+
+/// Where the duck is, which decides how a reminder reaches you.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    /// On the taskbar: it says the reminder.
+    Visible,
+    /// Napping: it comes back to say it.
+    Away,
+    /// Closed by you: a Windows notification instead.
+    Closed,
 }
 
 /// How long a read work area is trusted while the duck walks. A taskbar or
@@ -81,16 +101,23 @@ pub struct Placed {
     pub lift: f64,
 }
 
-/// Tray left-click: close the widget if it's open, otherwise open it.
+/// Tray left-click: wake the duck if it's napping, close it if it's out,
+/// otherwise open it.
 pub fn toggle(app: &AppHandle) {
     match app.get_webview_window(LABEL) {
+        Some(_) if is_away(app) => {
+            come_back(app);
+        }
         Some(window) => close(&window),
         None => open(app, true),
     }
 }
 
-/// Opens the widget (or focuses it if it's already open).
+/// Opens the widget (or focuses it if it's already open, or wakes it).
 pub fn open(app: &AppHandle, focus: bool) {
+    if come_back(app) {
+        return;
+    }
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.show();
         if focus {
@@ -100,6 +127,7 @@ pub fn open(app: &AppHandle, focus: bool) {
     }
     // A duck closed mid-air comes back standing on the taskbar.
     *app.state::<WindowState>().lift.lock().unwrap() = 0.0;
+    *app.state::<WindowState>().away.lock().unwrap() = false;
     if let Err(e) = build(app, focus) {
         eprintln!("failed to open the duck widget: {e}");
     }
@@ -108,11 +136,79 @@ pub fn open(app: &AppHandle, focus: bool) {
 /// Closes the duck and its task panel.
 pub fn close(window: &WebviewWindow) {
     let app = window.app_handle();
+    *app.state::<WindowState>().away.lock().unwrap() = false;
     close_panel(app);
     if let Some(panel) = app.get_webview_window(PANEL_LABEL) {
         let _ = panel.destroy();
     }
     let _ = window.destroy();
+}
+
+pub fn presence(app: &AppHandle) -> Presence {
+    if app.get_webview_window(LABEL).is_none() {
+        Presence::Closed
+    } else if is_away(app) {
+        Presence::Away
+    } else {
+        Presence::Visible
+    }
+}
+
+fn is_away(app: &AppHandle) -> bool {
+    *app.state::<WindowState>().away.lock().unwrap()
+}
+
+/// Hides the duck for a nap, once the page has played it ducking under the
+/// taskbar. Refused (false) while the task panel is open.
+pub fn go_away(app: &AppHandle) -> bool {
+    let state = app.state::<WindowState>();
+    if state.panel.lock().unwrap().is_some() {
+        return false;
+    }
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return false;
+    };
+    if let Err(e) = window.hide() {
+        eprintln!("failed to hide the duck: {e}");
+        return false;
+    }
+    *state.away.lock().unwrap() = true;
+    true
+}
+
+/// Brings a napping duck back where it was, without taking focus, and tells
+/// the page so it pops up from the taskbar. False if it wasn't napping.
+pub fn come_back(app: &AppHandle) -> bool {
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return false;
+    };
+    let state = app.state::<WindowState>();
+    if !std::mem::replace(&mut *state.away.lock().unwrap(), false) {
+        return false;
+    }
+    reanchor(app);
+    // The window still shows the duck under the taskbar, as it left: show it,
+    // then let the page pop the duck up.
+    if let Err(e) = show_inactive(&window) {
+        eprintln!("failed to show the duck: {e}");
+    }
+    let _ = window.emit(DUCK_RETURNED, ());
+    true
+}
+
+/// Shows a window without activating it: a duck coming back with a reminder
+/// mustn't take the keyboard from what you're typing in.
+fn show_inactive(window: &WebviewWindow) -> tauri::Result<()> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        let hwnd = window.hwnd()?;
+        // SAFETY: a live window handle of this process, from Tauri.
+        unsafe { ShowWindow(hwnd.0 as _, SW_SHOWNOACTIVATE) };
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    window.show()
 }
 
 /// Opens the task panel above the duck, whose top is `anchor_top` logical px

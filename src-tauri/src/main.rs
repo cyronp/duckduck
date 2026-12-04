@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod background;
+mod busy;
 mod commands;
 mod notion;
 mod onboarding;
@@ -31,6 +32,8 @@ fn main() {
             commands::open_panel,
             commands::close_panel,
             commands::close_widget,
+            commands::go_away,
+            commands::see_reminder,
             commands::notion_status,
             commands::connect_notion,
             commands::disconnect_notion,
@@ -40,6 +43,8 @@ fn main() {
             commands::set_language,
             commands::set_autostart,
             commands::set_task_view,
+            commands::set_idle_minutes,
+            commands::set_reminders,
             commands::finish_onboarding,
             commands::open_task_source,
             commands::get_stage,
@@ -48,6 +53,10 @@ fn main() {
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
+            // Debug builds can run on a throwaway database (for trying things
+            // out, or screenshots) without touching the installed app's.
+            #[cfg(debug_assertions)]
+            let dir = std::env::var_os("DUCKDUCK_DATA_DIR").map_or(dir, Into::into);
             std::fs::create_dir_all(&dir)?;
             app.manage(state::AppState::open(&dir.join("tasks.db"))?);
             tray::create(app.handle())?;

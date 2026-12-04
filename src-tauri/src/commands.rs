@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::notion::{self, NotionStatus};
 use crate::onboarding;
 use crate::settings::{self, Settings};
-use crate::state::{refresh, AppState, MascotState};
+use crate::state::{refresh, refresh_at, AppState, MascotState};
 use crate::window;
 
 type CmdResult<T> = Result<T, String>;
@@ -170,6 +170,28 @@ pub fn close_panel(app: AppHandle) {
     window::close_panel(&app);
 }
 
+/// The duck has ducked under the taskbar for a nap: hides its window until a
+/// reminder or the tray brings it back. Returns false if it can't nap now
+/// (the task panel is open), and the page brings it back up.
+#[tauri::command]
+pub fn go_away(app: AppHandle) -> bool {
+    let gone = window::go_away(&app);
+    if gone {
+        settings::set_nap_explained(&app);
+    }
+    gone
+}
+
+/// The duck was pointed at or clicked while announcing a reminder: it may nap
+/// again, and the reminder leaves the chatbox a minute later.
+#[tauri::command]
+pub fn see_reminder(app: AppHandle, state: State<AppState>) {
+    if let Some(ends) = state.see_announcement(Utc::now()) {
+        refresh(&app);
+        refresh_at(&app, ends);
+    }
+}
+
 /// The widget's close button. The app keeps running in the tray.
 #[tauri::command]
 pub fn close_widget(window: tauri::WebviewWindow) {
@@ -230,6 +252,20 @@ pub fn set_language(app: AppHandle, language: String) -> CmdResult<Settings> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<Settings> {
     settings::set_autostart(&app, enabled)
+}
+
+/// After how many minutes without interaction the duck naps: 0 (never), 5,
+/// 10, 15 or 30.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_idle_minutes(app: AppHandle, minutes: u32) -> CmdResult<Settings> {
+    settings::set_idle_minutes(&app, minutes)
+}
+
+/// How long before a due date reminders go off, in minutes (1440, 120, 60,
+/// 30, 15); empty for none.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_reminders(app: AppHandle, minutes: Vec<u32>) -> CmdResult<Settings> {
+    settings::set_reminders(&app, &minutes)
 }
 
 /// Switches how the task panel lays out the list: `grouped`, `filters` or `agenda`.

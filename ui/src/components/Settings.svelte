@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The settings page: opening at login, the language, the task list's view,
-  // and Notion sync.
+  // The settings page: opening at login, the language, when the duck naps and
+  // reminds, the task list's view, and Notion sync.
   import { onMount } from 'svelte';
   import * as api from '../lib/api';
   import { LANGUAGES, t } from '../lib/i18n.svelte';
@@ -13,6 +13,20 @@
   let settings = $state<api.Settings | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
+
+  /** "1 day", "2 h", "30 min". */
+  function reminderLabel(minutes: number) {
+    if (minutes === 1440) return t('settings.oneDay');
+    if (minutes >= 60) return t('settings.hours', { n: minutes / 60 });
+    return t('settings.minutes', { n: minutes });
+  }
+
+  function toggleReminder(minutes: number) {
+    if (!settings) return;
+    const on = settings.reminders.includes(minutes);
+    const next = on ? settings.reminders.filter((m) => m !== minutes) : [...settings.reminders, minutes];
+    save(() => api.setReminders(next.sort((a, b) => b - a)));
+  }
 
   async function save(action: () => Promise<api.Settings>) {
     busy = true;
@@ -83,6 +97,45 @@
   </section>
 
   {#if settings}
+    <section>
+      <h3>{t('settings.duck')}</h3>
+      <label class="row">
+        <span class="text">
+          {t('settings.nap')}
+          <span class="hint">{t('settings.napHint')}</span>
+        </span>
+        <select
+          value={settings.idle_minutes}
+          disabled={busy}
+          onchange={(e) => {
+            const minutes = Number(e.currentTarget.value);
+            save(() => api.setIdleMinutes(minutes));
+          }}
+        >
+          {#each api.IDLE_CHOICES as minutes (minutes)}
+            <option value={minutes}>{minutes ? t('settings.minutes', { n: minutes }) : t('settings.napNever')}</option>
+          {/each}
+        </select>
+      </label>
+      <div class="text">
+        <span id="reminders-heading">{t('settings.reminders')}</span>
+        <span class="hint">{t('settings.remindersHint')}</span>
+      </div>
+      <div class="offsets" role="group" aria-labelledby="reminders-heading">
+        {#each api.REMINDER_CHOICES as minutes (minutes)}
+          {@const on = settings.reminders.includes(minutes)}
+          <button
+            type="button"
+            class="chip offset"
+            class:on
+            aria-pressed={on}
+            disabled={busy}
+            onclick={() => toggleReminder(minutes)}>{reminderLabel(minutes)}</button
+          >
+        {/each}
+      </div>
+    </section>
+
     <section>
       <h3 id="task-view-heading">{t('settings.view')}</h3>
       <ViewPicker
@@ -174,6 +227,26 @@
     cursor: pointer;
   }
   select:focus {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .offsets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .offset {
+    border: 0;
+    font: inherit;
+    font-size: 12px;
+    padding: 2px 8px;
+    cursor: pointer;
+    background: #fff;
+    color: var(--muted);
+    box-shadow: inset 0 0 0 2px var(--paper-2);
+  }
+  .offset.on {
+    background: var(--accent);
+    color: var(--ink);
     box-shadow: inset 0 0 0 2px var(--ink);
   }
   .error {
