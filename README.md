@@ -26,7 +26,8 @@
 - **Your tasks, one click away.** **Tasks** opens your list on a card right above the duck: add, check off, edit and delete tasks without leaving what you're doing.
 - **Three ways to see the list.** Grouped by when things are due, searchable with filter tabs, or as an agenda by day.
 - **Notion sync.** Connect as many Notion databases as you like. Their pages show up as tasks, and checking one off or editing it writes the change back to Notion.
-- **Reminders.** A Windows notification 15 minutes before a task is due.
+- **Reminders.** 2 hours and 15 minutes before a task is due (or 1 day, 1 hour, 30 minutes: pick in the settings), the duck pops up to tell you. A Windows notification when it's closed or you're in a fullscreen app.
+- **Naps.** Left alone for 5 minutes, the duck ducks under the taskbar. A reminder or the tray icon brings it back.
 - **English and Brazilian Portuguese.** The duck, the panel, notifications and the tray.
 - **Out of the way.** Close the duck with **x** and the app stays in the tray, using a few MB of memory, until you bring it back.
 

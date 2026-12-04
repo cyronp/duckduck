@@ -13,4 +13,7 @@ pub use lang::Lang;
 pub use model::{NewTask, RemoteTask, Stats, SyncSummary, Task};
 pub use mood::{compute_mood, Mood, MoodTracker};
 pub use speech::{SpeechGenerator, TemplateSpeech};
-pub use stats::{compute_stats, display_order, next_task, tasks_to_notify};
+pub use stats::{
+    compute_stats, display_order, is_night_hour, next_task, reminders_due, Reminder,
+    DEFAULT_REMINDERS,
+};

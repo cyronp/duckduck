@@ -9,8 +9,8 @@ use crate::model::{Stats, Task};
 
 /// Window before `due_at` in which a task counts as "due soon" for the mood.
 pub const DUE_SOON_WINDOW: Duration = Duration::hours(2);
-/// Window before `due_at` in which a "due soon" notification is sent.
-pub const NOTIFY_WINDOW: Duration = Duration::minutes(15);
+/// How long before `due_at` the reminders go off, unless changed in the settings.
+pub const DEFAULT_REMINDERS: [Duration; 2] = [Duration::hours(2), Duration::minutes(15)];
 
 /// Computes the task counts the mood is based on.
 ///
@@ -23,7 +23,7 @@ pub fn compute_stats<Tz: TimeZone>(tasks: &[Task], now: DateTime<Tz>) -> Stats {
     let hour = now.hour();
 
     let mut stats = Stats {
-        is_night: !(7..23).contains(&hour),
+        is_night: is_night_hour(hour),
         ..Stats::default()
     };
 
@@ -60,17 +60,46 @@ pub fn next_task(tasks: &[Task]) -> Option<&Task> {
         .or_else(|| pending.min_by_key(|t| t.created_at))
 }
 
-/// Pending tasks whose due date falls in `[now, now + 15 min]` and that have not
-/// been notified yet.
-pub fn tasks_to_notify(tasks: &[Task], now: DateTime<Utc>) -> Vec<&Task> {
-    tasks
+/// A reminder that should go off now: `task` is due within `offset`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reminder<'a> {
+    pub task: &'a Task,
+    pub offset: Duration,
+}
+
+/// The reminders to send now, nearest deadline first. `offsets` are how long
+/// before a due date to remind (e.g. 2 h and 15 min), in any order.
+///
+/// A pending task, not yet due, is reminded for the smallest offset it is
+/// within, unless a reminder already went out since that offset began
+/// (`notified_at`, which a new due date clears). So each offset fires once,
+/// and offsets missed while the computer slept collapse into the nearest one.
+pub fn reminders_due<'a>(
+    tasks: &'a [Task],
+    now: DateTime<Utc>,
+    offsets: &[Duration],
+) -> Vec<Reminder<'a>> {
+    let mut due: Vec<Reminder> = tasks
         .iter()
-        .filter(|t| !t.is_done() && t.notified_at.is_none())
-        .filter(|t| {
-            t.due_at
-                .is_some_and(|due| due >= now && due <= now + NOTIFY_WINDOW)
+        .filter(|t| !t.is_done())
+        .filter_map(|task| {
+            let due_at = task.due_at.filter(|d| *d >= now)?;
+            let offset = offsets
+                .iter()
+                .copied()
+                .filter(|o| due_at - now <= *o)
+                .min()?;
+            let reminded = task.notified_at.is_some_and(|n| n >= due_at - offset);
+            (!reminded).then_some(Reminder { task, offset })
         })
-        .collect()
+        .collect();
+    due.sort_by_key(|r| r.task.due_at);
+    due
+}
+
+/// Whether `hour` (0–23, local) is night: 23:00 to 7:00.
+pub fn is_night_hour(hour: u32) -> bool {
+    !(7..23).contains(&hour)
 }
 
 /// Orders tasks for the list: pending first (by due date, undated last), then
@@ -229,30 +258,79 @@ pub(crate) mod tests {
         assert_eq!(compute_stats(&tasks, next_day).done_today, 0);
     }
 
-    #[test]
-    fn notify_window_is_now_to_15_min() {
-        let now = at(12, 0).with_timezone(&Utc);
-        let tasks = [
-            due("past", at(11, 59)),
-            due("now", at(12, 0)),
-            due("edge", at(12, 15)),
-            due("too_far", at(12, 15) + Duration::seconds(1)),
-        ];
-        let ids: Vec<_> = tasks_to_notify(&tasks, now)
+    fn offsets() -> [Duration; 3] {
+        [Duration::days(1), Duration::hours(2), Duration::minutes(15)]
+    }
+
+    /// The ids of the tasks reminded at `now`, with the offset each fires for.
+    fn reminded(tasks: &[Task], now: DateTime<FixedOffset>) -> Vec<(&str, i64)> {
+        reminders_due(tasks, now.with_timezone(&Utc), &offsets())
             .iter()
-            .map(|t| t.id.as_str())
-            .collect();
-        assert_eq!(ids, ["now", "edge"]);
+            .map(|r| (r.task.id.as_str(), r.offset.num_minutes()))
+            .collect()
     }
 
     #[test]
-    fn notify_skips_done_and_already_notified() {
-        let now = at(12, 0).with_timezone(&Utc);
-        let mut notified = due("notified", at(12, 10));
-        notified.notified_at = Some(now);
+    fn reminds_for_the_smallest_offset_a_task_is_within() {
+        let tasks = [
+            due("past", at(11, 59)),
+            due("now", at(12, 0)),
+            due("quarter", at(12, 15)),
+            due("hour", at(13, 0)),
+            due("two_hours", at(14, 0)),
+            due("evening", at(20, 0)),
+            due(
+                "too_far",
+                at(12, 0) + Duration::days(1) + Duration::seconds(1),
+            ),
+            task("undated"),
+        ];
+        assert_eq!(
+            reminded(&tasks, at(12, 0)),
+            [
+                ("now", 15),
+                ("quarter", 15),
+                ("hour", 120),
+                ("two_hours", 120),
+                ("evening", 1440)
+            ]
+        );
+    }
+
+    #[test]
+    fn each_offset_fires_once() {
+        let mut t = due("a", at(14, 0));
+        // Reminded at 12:30 for the 2 h offset.
+        t.notified_at = Some(at(12, 30).with_timezone(&Utc));
+        assert!(reminded(&[t.clone()], at(13, 0)).is_empty());
+        assert!(reminded(&[t.clone()], at(13, 45) - Duration::seconds(1)).is_empty());
+        // 15 min before, the next offset fires.
+        assert_eq!(reminded(&[t], at(13, 45)), [("a", 15)]);
+    }
+
+    #[test]
+    fn missed_offsets_collapse_into_the_nearest() {
+        // Nothing went out the day before (the computer was off): only the
+        // 15 min reminder fires, not three at once.
+        let t = due("a", at(12, 10));
+        assert_eq!(reminded(&[t], at(12, 0)), [("a", 15)]);
+    }
+
+    #[test]
+    fn reminders_skip_done_tasks_and_sort_by_due_date() {
         let mut finished = due("finished", at(12, 10));
-        finished.completed_at = Some(now);
-        assert!(tasks_to_notify(&[notified, finished], now).is_empty());
+        finished.completed_at = Some(at(11, 0).with_timezone(&Utc));
+        let tasks = [due("later", at(13, 0)), finished, due("sooner", at(12, 5))];
+        assert_eq!(
+            reminded(&tasks, at(12, 0)),
+            [("sooner", 15), ("later", 120)]
+        );
+    }
+
+    #[test]
+    fn no_offsets_no_reminders() {
+        let tasks = [due("a", at(12, 5))];
+        assert!(reminders_due(&tasks, at(12, 0).with_timezone(&Utc), &[]).is_empty());
     }
 
     #[test]

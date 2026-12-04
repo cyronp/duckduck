@@ -69,6 +69,8 @@ export interface MascotState {
   mood: Mood;
   speech: string;
   stats: Stats;
+  /** Announcing a reminder nobody has seen yet: the duck doesn't nap until it's pointed at. */
+  pinned: boolean;
 }
 
 export const listTasks = () => invoke<Task[]>('list_tasks');
@@ -119,6 +121,19 @@ export const onPanelChanged = (cb: (open: boolean) => void): Promise<UnlistenFn>
 
 /** Closes the widget; the app keeps running in the tray. */
 export const closeWidget = () => invoke<void>('close_widget');
+
+/**
+ * Hides the duck for a nap, once it has ducked under the taskbar. Resolves
+ * false when it can't nap now (the task panel is open).
+ */
+export const goAway = () => invoke<boolean>('go_away');
+
+/** Fires on the duck page when a reminder or the tray brings it back from a nap. */
+export const onDuckReturned = (cb: () => void): Promise<UnlistenFn> =>
+  listen('duck-returned', () => cb());
+
+/** The announced reminder was seen: the duck may nap again. */
+export const seeReminder = () => invoke<void>('see_reminder');
 
 /**
  * Tasks from another source than `local` are changed at their source: edits
@@ -211,7 +226,25 @@ export interface Settings {
   autostart: boolean;
   /** How the task panel lays out the list. */
   task_view: TaskView;
+  /** After how many minutes without interaction the duck naps; 0 never. One of IDLE_CHOICES. */
+  idle_minutes: number;
+  /** Whether the duck has already said where it goes when it naps. */
+  nap_explained: boolean;
+  /** Minutes before a due date to remind, largest first; from REMINDER_CHOICES. */
+  reminders: number[];
 }
+
+/** The nap delays the settings offer, in minutes; 0 is never. */
+export const IDLE_CHOICES = [0, 5, 10, 15, 30];
+
+/** How long before a due date a reminder can go off, in minutes. */
+export const REMINDER_CHOICES = [1440, 120, 60, 30, 15];
+
+/** Sets after how many minutes without interaction the duck naps (0: never). */
+export const setIdleMinutes = (minutes: number) => invoke<Settings>('set_idle_minutes', { minutes });
+
+/** Sets how long before a due date reminders go off, in minutes; empty for none. */
+export const setReminders = (minutes: number[]) => invoke<Settings>('set_reminders', { minutes });
 
 /** How the task panel lays out the list. */
 export type TaskView = 'grouped' | 'filters' | 'agenda';

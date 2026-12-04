@@ -15,20 +15,21 @@ crates/notion/    Notion API client: reads tasks, writes edits back (package `no
   mapping.rs      Schema + Mapping: picks title/description/start/due/done properties, builds the
                   query filter, page → RemoteTask, done → page update
   fields.rs       every page property as a Field (stored as the task's `properties` JSON), edits → page update
-  stats.rs        compute_stats, next_task, tasks_to_notify, display_order (pure, take `now`)
+  stats.rs        compute_stats, next_task, reminders_due, display_order (pure, take `now`)
   mood.rs         Mood, compute_mood, MoodTracker (hysteresis)
   speech.rs       SpeechGenerator trait + TemplateSpeech (English and Brazilian Portuguese lines)
   lang.rs         Lang (en, pt-BR) and its codes
 src-tauri/
   main.rs         builder, plugins, setup, keep-alive on last window close
   tray.rs         tray icon, Show/Sync/Quit menu (re-worded on a language change), click → toggle widget, tooltip
-  window.rs       the duck widget (stands on the work area's bottom, walks) and the task panel window above it
-  state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech) + refresh()
+  window.rs       the duck widget (stands on the work area's bottom, walks, naps) and the task panel window above it
+  state.rs        AppState (Mutex<TaskRepo>, MoodTracker, speech, the announced reminder) + refresh()
   commands.rs     task commands (add/update/toggle/delete, edit_notion_task, notion_options), get_mascot_state,
-                  open_panel, close_panel, close_widget, get_stage, move_widget, drag_widget
-  background.rs   60 s loop: toasts, tooltip, tasks-changed, re-anchor widget
+                  open_panel, close_panel, close_widget, go_away, see_reminder, get_stage, move_widget, drag_widget
+  background.rs   60 s loop: reminders (duck or toast), tooltip, tasks-changed, re-anchor widget
+  busy.rs         whether Windows says not to interrupt (fullscreen app, presentation, locked screen)
   notion.rs       Notion sync of any number of databases: a token each in the keychain, 5 min loop, connect/remove, notion-changed
-  settings.rs     language (settings table) and autostart (plugin), settings-changed
+  settings.rs     language, task view, nap delay, reminder offsets (settings table) and autostart (plugin), settings-changed
   onboarding.rs   the first-run window, in place of the duck until it's finished
 ui/               Svelte 5 + TypeScript + Vite
   src/lib/api.ts  typed invoke() wrappers
@@ -167,6 +168,36 @@ The UI listens for that event and re-fetches `list_tasks` + `get_mascot_state`.
   Tauri docs, the app name and icon only appear for an installed app.
 - **CSP is `null`.** The app loads only bundled local content, and a strict CSP
   that also works with Vite's dev server needs testing. Listed under next steps.
+- **The duck naps when left alone.** After the nap delay in the settings (5
+  min by default; 5/10/15/30 or never) without being pointed at, clicked,
+  dragged or used through the task panel, the page sinks the duck below the
+  window's bottom edge (the top of the taskbar, so it ducks under it) and
+  calls `go_away`, which hides the window. Hidden, not transparent: a
+  transparent window would still take clicks. The page stays loaded, so it
+  comes back at once and costs no rebuild; the walk is paused meanwhile. The
+  first nap, the duck first says that the tray icon calls it back. The tray
+  click and **Show duck** wake it; a second tray click closes it as before.
+  `come_back` shows the window with `SW_SHOWNOACTIVATE`, so a duck popping
+  up never takes the keyboard from what you're typing in.
+- **Reminders at several offsets, without a migration.** Reminders go off at
+  the offsets picked in the settings (1 day, 2 h, 1 h, 30 min, 15 min; 2 h
+  and 15 min by default). `notified_at` now means "the last reminder went out
+  then": a task is reminded for the smallest offset it's within unless
+  `notified_at` is already inside that offset. So each offset fires once,
+  offsets missed while the PC slept collapse into the nearest one, and a new
+  due date (which clears `notified_at`) starts over. At night (23–7) only the
+  offsets of 2 h or less go off; the others wait for the morning.
+- **One channel per reminder.** The nearest due reminder is said by the duck,
+  which comes back from a nap for it, hops, and keeps it in the chatbox
+  (counting down) until it's pointed at, then for one more minute. It doesn't
+  nap while a reminder is unseen. Other reminders of the same tick, and any
+  while the duck is closed, become Windows notifications. While Windows says
+  not to interrupt (`SHQueryUserNotificationState`: fullscreen app or game,
+  presentation mode, locked screen) a napping duck stays away and a
+  notification goes out instead, which Do not disturb can hold back.
+- **`DUCKDUCK_DATA_DIR`** points a debug build at another folder for
+  `tasks.db`, so trying things out doesn't touch the installed app's tasks.
+  Release builds ignore it.
 - Tauri **3.0 alphas** are on crates.io. The app stays on Tauri 2 (2.13) as the
   handoff specifies.
 
@@ -207,8 +238,8 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 
 ## Verified so far
 
-- `cargo test -p core`: 32 tests pass (stats boundaries at now, 15 min, 2 h
-  and local midnight, every mood and the priority order, hysteresis, speech, and
+- `cargo test -p core`: 47 tests pass (stats boundaries at now, 15 min, 2 h
+  and local midnight, reminder offsets firing once and collapsing, every mood and the priority order, hysteresis, speech, and
   the repo including persistence across reopen).
 - `crates/core` has no `tauri` dependency.
 - On start-up the widget appears without taking focus at the bottom-right of
@@ -230,13 +261,22 @@ Task Manager groups the WebView2 processes under the app. Its "Memory" column
 - A task inserted with a due time 10 min ahead was notified on the next tick:
   `show()` returned OK and `notified_at` was set, so it can't fire twice.
 - All six duck moods render (checked in a browser with a mocked Tauri bridge).
+- Naps and reminders, in a debug build on a throwaway database
+  (`DUCKDUCK_DATA_DIR`): left alone, the duck showed the first-nap notice and
+  hid its window 5 min after launch (and `duck.nap_explained` was saved); at
+  the first tick after a task came within 2 h it came back saying the
+  reminder, `notified_at` was set, and the foreground window stayed the
+  browser in use. With a mocked bridge and a fake clock: an unseen reminder
+  kept it out for 10 more minutes, pointing at it called `see_reminder`, and
+  the next nap came 5 min later without the notice.
 
 ## Still to verify by hand
 
 - [ ] Pointing at the duck or the chatbox sits it down. Clicking the duck makes it quack and hop.
 - [ ] After **x**, a tray left-click (or **Show duck**) brings the duck back where it was. Another tray click closes it.
 - [ ] Typing in the new-task form works. The widget takes focus when you click into it.
-- [ ] A task due in 10 min turns the duck **Alert**, and one toast arrives within 60 s.
+- [ ] A task due in 10 min turns the duck **Alert**, and the duck says the reminder within 60 s (a toast instead if the duck is closed).
+- [ ] In a fullscreen game or presentation, a reminder for a napping duck arrives as a toast and the duck stays away.
 - [ ] 3 past-due tasks turn it **Desperate**. Completing 2 → **Worried** (after the 30 s hold). Completing the last → **Happy**/**Proud**.
 - [ ] **Quit** exits the app.
 - [ ] On a fresh install the onboarding opens centered, drags by its top strip, saves the picked view, connects or skips Notion, and **Let's go** brings the duck out. It doesn't open on the next launch.

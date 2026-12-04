@@ -162,6 +162,16 @@ fn portuguese(mood: Mood, f: &Facts) -> Vec<String> {
     }
 }
 
+/// What the duck says when it comes out with a reminder: `title` is due in
+/// `left`.
+pub fn reminder_line(lang: Lang, title: &str, left: Duration) -> String {
+    let left = format_duration(left);
+    match lang {
+        Lang::En => format!("Psst! “{title}” is due in {left} ⏰"),
+        Lang::PtBr => format!("Psiu! “{title}” vence em {left} ⏰"),
+    }
+}
+
 /// Short human duration, sign ignored: "40 min", "2 h", "1 h 20 min", "3 d".
 /// Anything under a minute reads "1 min". The units read the same in every
 /// [`Lang`].
@@ -209,6 +219,19 @@ mod tests {
             start_at: None,
             properties: None,
         }
+    }
+
+    #[test]
+    fn reminder_names_the_task_and_time_left() {
+        let left = Duration::minutes(125);
+        assert_eq!(
+            reminder_line(Lang::En, "Q4 Report", left),
+            "Psst! “Q4 Report” is due in 2 h 5 min ⏰"
+        );
+        assert_eq!(
+            reminder_line(Lang::PtBr, "Q4 Report", left),
+            "Psiu! “Q4 Report” vence em 2 h 5 min ⏰"
+        );
     }
 
     #[test]
