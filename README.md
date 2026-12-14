@@ -81,7 +81,7 @@ The app finds the right properties on its own: the title, a description (*Descri
 
 ## Install
 
-Download the installer from the [latest release](https://github.com/cyronp/duckduck/releases/latest): `Duck.Duck_<version>_x64-setup.exe`, or the `.msi` if you prefer. It runs on Windows 10 and 11, which ship with WebView2.
+Download the installer from the [latest release](https://github.com/cyronp/duckduck/releases/latest): **`Duck.Duck_<version>_x64_en-US.msi`** (recommended, fewer Windows Defender false positives), or `Duck.Duck_<version>_x64-setup.exe`. It runs on Windows 10 and 11, which ship with WebView2.
 
 The installers aren't code-signed yet, so Windows SmartScreen may warn the first time: **More info** → **Run anyway**.
 
